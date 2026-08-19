@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from functools import partial
 import os
@@ -199,7 +200,7 @@ async def scp_download_file(instance: Instance, serverInfo: Dictionary, remotepa
             progress_handler=partial(file_download_progress_callback,instance,dict()),
         )
         ending_time = datetime.now()
-        filesize = os.path.getsize(localpath.value)
+        filesize = await asyncio.to_thread(os.path.getsize, localpath.value)
         bytespersecond = filesize // (ending_time - starting_time).total_seconds()
         instance.log_line(f"    {human_readable_filesize(bytespersecond)}/s")
     return CommandReturnStatus.Success
