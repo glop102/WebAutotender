@@ -1,3 +1,4 @@
+import asyncio
 import pytest
 from pipeline_backend.procedure_runner import ProcedureRunner
 from pipeline_backend.commands import CommandReturnStatus
@@ -226,3 +227,88 @@ class TestVariableResolution:
         result = await runner.run_single_step()
         assert CommandReturnStatus.Error in result
         assert inst.state == RunStates.Error
+
+
+class TestPauseInterruptsALoopingProcedure:
+    """A procedure can loop forever without ever returning Yield. Nothing detects that,
+    so pausing has to be able to break the run loop between steps - otherwise the
+    instance is unstoppable and the UI shows a state it is not actually in."""
+
+    @pytest.fixture
+    def looping_workflow(self, workflow):
+        workflow.procedures["start"] = [
+            ProcessingStep("jump_to_procedure", procedure_name=String("start")),
+        ]
+        return workflow
+
+    async def _run_then(self, inst, mutate):
+        """Start the instance, apply mutate() once it is looping, and require it to stop."""
+        run = asyncio.create_task(ProcedureRunner(inst).run_instance_until_yield())
+        await asyncio.sleep(0)
+        mutate()
+        try:
+            await asyncio.wait_for(asyncio.shield(run), timeout=5)
+        except asyncio.TimeoutError:
+            run.cancel()
+            await asyncio.gather(run, return_exceptions=True)
+            pytest.fail("the run loop ignored the pause and kept spinning")
+
+    async def test_pausing_the_instance_stops_the_loop(self, looping_workflow):
+        inst = looping_workflow.spawn_instance()
+        await self._run_then(inst, lambda: setattr(inst, "state", RunStates.Paused))
+        assert inst.state == RunStates.Paused
+
+    async def test_pausing_the_workflow_stops_the_loop(self, looping_workflow):
+        inst = looping_workflow.spawn_instance()
+        await self._run_then(inst, lambda: setattr(looping_workflow, "state", RunStates.Paused))
+
+    async def test_deleting_the_workflow_stops_the_loop(self, looping_workflow, mgr):
+        inst = looping_workflow.spawn_instance()
+        await self._run_then(inst, lambda: mgr.ctx.workflows.pop(looping_workflow.uuid))
+
+    async def test_the_instance_resumes_where_it_stopped(self, looping_workflow):
+        inst = looping_workflow.spawn_instance()
+        await self._run_then(inst, lambda: setattr(inst, "state", RunStates.Paused))
+        assert inst.processing_step == ("start", 0)
+
+    async def test_a_finite_procedure_still_runs_to_the_end(self, workflow):
+        """The pause check must not cut a normal run short."""
+        workflow.procedures["start"] = [
+            ProcessingStep("log", msg=String("a")),
+            ProcessingStep("log", msg=String("b")),
+            ProcessingStep("yield_for_seconds", num_seconds=Integer(60)),
+        ]
+        inst = workflow.spawn_instance()
+        await ProcedureRunner(inst).run_instance_until_yield()
+        assert inst.processing_step == ("start", 3)
+        assert inst.state == RunStates.Running
+
+    async def test_other_instances_keep_running_alongside_a_looping_one(self, mgr, looping_workflow):
+        """sleep(0) puts the looping task at the back of the ready queue each step, so a
+        procedure that never yields slows the others down but does not starve them."""
+        worker = Workflow(mgr.ctx)
+        worker.uuid = "wf-worker"
+        mgr.ctx.workflows[worker.uuid] = worker
+        worker.procedures["start"] = [
+            ProcessingStep("math_add", first=VariablePath("n"), second=Integer(1),
+                           output_variable=VariablePath("n")),
+        ] * 50 + [ProcessingStep("yield_for_seconds", num_seconds=Integer(60))]
+
+        workers = []
+        for _ in range(2):
+            inst = worker.spawn_instance()
+            inst["n"] = Integer(0)
+            workers.append(inst)
+
+        spinner = looping_workflow.spawn_instance()
+        spin = asyncio.create_task(ProcedureRunner(spinner).run_instance_until_yield())
+        try:
+            await asyncio.wait_for(
+                asyncio.gather(*(ProcedureRunner(i).run_instance_until_yield() for i in workers)),
+                timeout=5,
+            )
+        finally:
+            spin.cancel()
+            await asyncio.gather(spin, return_exceptions=True)
+
+        assert [i["n"].value for i in workers] == [50, 50]
