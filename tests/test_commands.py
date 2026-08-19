@@ -11,7 +11,7 @@ from pipeline_backend.commands_builtin import (
 )
 from pipeline_backend.workflows import Workflow, RunStates
 from pipeline_backend.instances import Instance
-from pipeline_backend.variables import String, Integer, Float, VariablePath, VariableNameList, StringList, Dictionary
+from pipeline_backend.variables import WorkVariable, String, Integer, Float, VariablePath, VariableNameList, StringList, Dictionary
 from pipeline_backend.manager import PipelineManager
 
 
@@ -105,10 +105,58 @@ class TestMath:
         math_divide(instance, Float(10.0), Float(4.0), VariablePath("r"))
         assert instance.variables["r"].value == 2.5
 
-    def test_add_floats(self, instance):
+    def test_add_floats_that_do_not_land_whole_stays_float(self, instance):
+        instance.variables["r"] = Float(0.0)
+        math_add(instance, Float(1.5), Float(2.75), VariablePath("r"))
+        assert type(instance.variables["r"]) == Float
+        assert instance.variables["r"].value == 4.25
+
+    def test_float_result_on_a_whole_number_becomes_an_integer(self, instance):
         instance.variables["r"] = Float(0.0)
         math_add(instance, Float(1.5), Float(2.5), VariablePath("r"))
-        assert instance.variables["r"].value == 4.0
+        assert type(instance.variables["r"]) == Integer
+        assert instance.variables["r"].value == 4
+
+    def test_mixed_operands_pick_the_type_from_the_result(self, instance):
+        """The output type used to be taken from the first operand, so an Integer could
+        end up holding a float and get truncated by the next save/restore."""
+        instance.variables["r"] = Integer(0)
+        math_add(instance, Integer(3), Float(0.5), VariablePath("r"))
+        assert type(instance.variables["r"]) == Float
+        assert instance.variables["r"].value == 3.5
+        assert instance.variables["r"].is_valid()
+
+    def test_result_survives_a_save_restore_round_trip(self, instance):
+        instance.variables["r"] = Integer(0)
+        math_add(instance, Integer(3), Float(0.5), VariablePath("r"))
+        restored = WorkVariable()
+        restored.json_loadable(instance.variables["r"].json_savable())
+        assert restored.value == 3.5
+
+    def test_float_drift_still_counts_as_whole(self, instance):
+        """0.1 * 3 * 10 lands on 3.0000000000000004, not 3.0 - within epsilon it is whole."""
+        instance.variables["r"] = Float(0.0)
+        math_multiply(instance, Float(0.1), Integer(3), VariablePath("r"))
+        assert type(instance.variables["r"]) == Float
+        math_multiply(instance, Float(instance.variables["r"].value), Integer(10), VariablePath("r"))
+        assert type(instance.variables["r"]) == Integer
+        assert instance.variables["r"].value == 3
+
+    def test_division_that_divides_evenly_becomes_an_integer(self, instance):
+        instance.variables["r"] = Float(0.0)
+        math_divide(instance, Integer(10), Integer(2), VariablePath("r"))
+        assert type(instance.variables["r"]) == Integer
+        assert instance.variables["r"].value == 5
+
+    def test_integer_operands_stay_integer(self, instance):
+        instance.variables["r"] = Float(0.0)
+        math_multiply(instance, Integer(3), Integer(4), VariablePath("r"))
+        assert type(instance.variables["r"]) == Integer
+
+    def test_non_finite_result_stays_float(self, instance):
+        instance.variables["r"] = Integer(0)
+        math_multiply(instance, Float(1e308), Float(10.0), VariablePath("r"))
+        assert type(instance.variables["r"]) == Float
 
     def test_all_math_return_success(self, instance):
         instance.variables["r"] = Integer(0)

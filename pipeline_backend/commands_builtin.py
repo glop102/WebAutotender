@@ -3,6 +3,7 @@ from .variables import *
 from .instances import *
 from .workflows import *
 from datetime import datetime,timedelta
+import math
 
 # ====================================================================
 # State control of instances
@@ -185,14 +186,29 @@ def goto_if_first_larger(instance: Instance, procedure_name: String, value1: Int
 # Basic Math
 # ====================================================================
 
+INTEGER_EPSILON = 1e-9
+
+
+def numeric_type_rounding_check(value: int | float) -> Integer | Float:
+    """Wrap a raw arithmetic result in whichever numeric type actually fits it."""
+    if isinstance(value, int):
+        return Integer(value)
+    if not math.isfinite(value):
+        # inf and nan have no nearest integer to round to
+        return Float(value)
+    nearest = round(value)
+    if math.isclose(value, nearest, rel_tol=INTEGER_EPSILON, abs_tol=INTEGER_EPSILON):
+        return Integer(nearest)
+    return Float(value)
+
+
 @Commands.register_command(category="Math")
 def math_add(instance: Instance, first: Integer|Float, second: Integer|Float, output_variable: VariablePath) -> CommandReturnStatus:
     """Add two numbers and store the result.
   first: The base value to add to.
   second: The value to add.
   output_variable: Name of the variable to store the result in."""
-    first.value += second.value
-    instance[output_variable] = first
+    instance[output_variable] = numeric_type_rounding_check(first.value + second.value)
     return CommandReturnStatus.Success
 
 @Commands.register_command(category="Math")
@@ -201,8 +217,7 @@ def math_subtract(instance: Instance, first: Integer|Float, second: Integer|Floa
   first: The value to subtract from.
   second: The value to subtract.
   output_variable: Name of the variable to store the result in."""
-    first.value -= second.value
-    instance[output_variable] = first
+    instance[output_variable] = numeric_type_rounding_check(first.value - second.value)
     return CommandReturnStatus.Success
 
 @Commands.register_command(category="Math")
@@ -211,8 +226,7 @@ def math_multiply(instance: Instance, first: Integer|Float, second: Integer|Floa
   first: The first factor.
   second: The second factor.
   output_variable: Name of the variable to store the result in."""
-    first.value *= second.value
-    instance[output_variable] = first
+    instance[output_variable] = numeric_type_rounding_check(first.value * second.value)
     return CommandReturnStatus.Success
 
 @Commands.register_command(category="Math")
@@ -221,8 +235,7 @@ def math_divide(instance: Instance, first: Integer|Float, second: Integer|Float,
   first: The dividend.
   second: The divisor.
   output_variable: Name of the variable to store the result in."""
-    first.value /= second.value
-    instance[output_variable] = first
+    instance[output_variable] = numeric_type_rounding_check(first.value / second.value)
     return CommandReturnStatus.Success
 
 # ====================================================================
