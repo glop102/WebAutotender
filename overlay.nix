@@ -42,9 +42,14 @@ final: prev: {
         $out/lib/web-autotender/
       cp main.py $out/lib/web-autotender/
       cat > $out/bin/web-autotender <<EOF
-      #!/bin/sh
-      cd $out/lib/web-autotender
-      exec uvicorn main:app "\$@"
+      #!/usr/bin/env python3
+      import sys
+      from uvicorn.main import main
+
+      main(
+          ["main:app", "--app-dir", "$out/lib/web-autotender", *sys.argv[1:]],
+          prog_name="web-autotender",
+      )
       EOF
       chmod +x $out/bin/web-autotender
     '';
