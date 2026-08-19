@@ -5,16 +5,7 @@ import urllib.error
 import urllib.request
 
 from pipeline_backend import *
-
-
-def _human_readable_filesize(size: int) -> str:
-    suffixes = ["B", "KB", "MB", "GB", "TB", "ExB"]
-    divcount = 0
-    size_float = float(size)
-    while size_float > 1000 and divcount < len(suffixes) - 1:
-        size_float /= 1000
-        divcount += 1
-    return f"{size_float:.2f} {suffixes[divcount]}"
+from pipeline_backend.utils import human_readable_filesize
 
 
 def _request_headers(request_info: Dictionary) -> dict[str, str]:
@@ -53,7 +44,7 @@ def _download_file(instance: Instance, request_info: Dictionary, url: str, local
             filesize = int(response.headers.get("Content-Length", "0") or 0)
             instance.log_line(f"Downloading '{url}'\nto '{localpath}'")
             if filesize:
-                instance.log_line(f"    {_human_readable_filesize(filesize)}")
+                instance.log_line(f"    {human_readable_filesize(filesize)}")
 
             starting_time = datetime.now()
             bytesdone = 0
@@ -73,7 +64,7 @@ def _download_file(instance: Instance, request_info: Dictionary, url: str, local
                         bytespersecond = int((bytesdone - last_bytes) / elapsed) if elapsed > 0 else 0
                         instance.log_line(
                             f"    {bytesdone / filesize * 100:3.1f}% : "
-                            f"{_human_readable_filesize(bytesdone)} @ {_human_readable_filesize(bytespersecond)}/s"
+                            f"{human_readable_filesize(bytesdone)} @ {human_readable_filesize(bytespersecond)}/s"
                         )
                         next_progress = (int(bytesdone / filesize * 10) + 1) / 10.0
                         last_time = now
@@ -82,7 +73,7 @@ def _download_file(instance: Instance, request_info: Dictionary, url: str, local
             ending_time = datetime.now()
             elapsed = (ending_time - starting_time).total_seconds()
             bytespersecond = int(bytesdone / elapsed) if elapsed > 0 else 0
-            instance.log_line(f"    {_human_readable_filesize(bytespersecond)}/s")
+            instance.log_line(f"    {human_readable_filesize(bytespersecond)}/s")
     except urllib.error.HTTPError as e:
         instance.log_line(f"Error: HTTP download returned status {e.code} for '{url}': {e.reason}")
         return CommandReturnStatus.Error

@@ -5,6 +5,7 @@ import shlex
 
 from pipeline_backend import *
 from pipeline_backend.commands_builtin import *
+from pipeline_backend.utils import human_readable_filesize
 import asyncssh
 from datetime import datetime
 
@@ -69,15 +70,6 @@ def parse_ssh_private_key(key:str)->asyncssh.SSHKey:
     key = key[:footer_start] + "\n" + key[footer_start:]
     key = key[:header_end] + "\n" + key[header_end:]
     return asyncssh.import_private_key(key)
-
-def human_readable_filesize(size:int)->str:
-    suffixes = ["B","KB","MB","GB","TB","ExB"]
-    divcount = 0
-    while (size > 1000 and divcount < len(suffixes)):
-        size /= 1000
-        divcount += 1
-    
-    return f"{size:.2f} {suffixes[divcount]}"
 
 def file_download_progress_callback(instance:Instance,print_thresholds:dict,sourcepath:bytes,destpath:bytes,bytesdone:int,bytestotal:int):
     # print(f"\033[K\r{sourcepath.decode() } - {bytesdone}/{bytestotal}", end="\r", flush=True)

@@ -3,7 +3,7 @@ from .variables import *
 from .instances import *
 from .workflows import *
 from datetime import datetime,timedelta
-import math
+from .utils import numeric_type_rounding_check
 
 # ====================================================================
 # State control of instances
@@ -185,22 +185,6 @@ def goto_if_first_larger(instance: Instance, procedure_name: String, value1: Int
 # ====================================================================
 # Basic Math
 # ====================================================================
-
-INTEGER_EPSILON = 1e-9
-
-
-def numeric_type_rounding_check(value: int | float) -> Integer | Float:
-    """Wrap a raw arithmetic result in whichever numeric type actually fits it."""
-    if isinstance(value, int):
-        return Integer(value)
-    if not math.isfinite(value):
-        # inf and nan have no nearest integer to round to
-        return Float(value)
-    nearest = round(value)
-    if math.isclose(value, nearest, rel_tol=INTEGER_EPSILON, abs_tol=INTEGER_EPSILON):
-        return Integer(nearest)
-    return Float(value)
-
 
 @Commands.register_command(category="Math")
 def math_add(instance: Instance, first: Integer|Float, second: Integer|Float, output_variable: VariablePath) -> CommandReturnStatus:
