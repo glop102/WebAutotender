@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import RedirectResponse
 from pipeline_backend import *
 import pipeline_backend.event_callbacks
 
@@ -27,3 +28,11 @@ async def lifespan(app:FastAPI):
     await pipelineManager.stop()
 
 app = FastAPI(lifespan=lifespan)
+
+@app.get("/", include_in_schema=False)
+def get_root():
+    return RedirectResponse("/ui", status_code=307)
+
+@app.get("/favicon.ico", include_in_schema=False)
+def get_favicon():
+    return RedirectResponse("/ui/static/favicon.ico", status_code=307)
