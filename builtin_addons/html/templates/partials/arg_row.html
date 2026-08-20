@@ -14,7 +14,7 @@
    in a procedure or argument name cannot break out of the attribute. #}
 {% set _ctx    = {"ctx_type": "step_arg", "ctx_uuid": workflow_uuid, "ctx_proc": proc_name, "ctx_step": step_idx} %}
 {% set _bv     = dict(_ctx, var_name=arg_name, path="[]") %}
-{% set _target = "#step-" ~ proc_name ~ "-" ~ step_idx %}
+{% set _target = "#step-" ~ (proc_name | proc_id) ~ "-" ~ step_idx %}
 
 {# Normalise to a list; append VariablePath if the command didn't already declare it #}
 {% if arg_types is string %}

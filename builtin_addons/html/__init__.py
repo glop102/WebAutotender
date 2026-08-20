@@ -1,3 +1,4 @@
+import hashlib
 import json
 import mimetypes
 from copy import deepcopy
@@ -37,8 +38,20 @@ templates = Jinja2Templates(directory=str(_template_dir))
 def _enumerate_filter(iterable):
     return list(enumerate(iterable))
 
+
+def _proc_id_filter(proc_name: str) -> str:
+    """A selector-safe, stable token standing in for a procedure name in element ids.
+
+    Step ids double as htmx targets (#step-<proc_id>-<idx>), and a procedure named
+    with a space, a quote or a leading digit would make an invalid CSS selector -
+    every control in the step then silently stops working. Hashing keeps the id
+    stable across renders without constraining what a procedure may be called.
+    """
+    return hashlib.sha1(proc_name.encode("utf-8")).hexdigest()[:12]
+
 templates.env.filters["enumerate"] = _enumerate_filter
 templates.env.filters["tojson"] = json.dumps
+templates.env.filters["proc_id"] = _proc_id_filter
 
 # ---------------------------------------------------------------------------
 # Draft state — workflow
