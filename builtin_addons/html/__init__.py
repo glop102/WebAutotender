@@ -579,6 +579,17 @@ async def add_workflow(request: Request):
 async def delete_workflow(uuid: str):
     pipelineManager.ctx.workflows.pop(uuid, None)
     workflow_drafts.pop(uuid, None)
+    # The workflow's instances have to go with it. Left behind they outlive it
+    # forever: is_allowed_to_run swallows the KeyError from the missing workflow and
+    # returns False, so they are invisible in the UI (the instances tab is keyed by
+    # workflow), never run again, and still get written to the state file on every
+    # save with no way to reach them for cleanup.
+    for orphan_uuid in [
+        inst.uuid
+        for inst in pipelineManager.ctx.instances.values()
+        if inst.workflow_uuid == uuid
+    ]:
+        pipelineManager.ctx.instances.pop(orphan_uuid, None)
     await eventsCallbackManager.signal_event(EventCallbacksManager.Events.RefreshWorkflows)
     pipelineManager.save_state()
     sidebar = templates.get_template("sidebar.html").render(

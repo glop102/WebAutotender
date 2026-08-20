@@ -14,6 +14,7 @@ from builtin_addons.html import (
     _vars_entry_delete,
     _vars_type,
     _vars_value,
+    delete_workflow,
     discard_design,
     save_workflow,
     spawn_instance,
@@ -309,3 +310,51 @@ def test_a_draft_does_not_pin_a_copy_of_the_whole_context(spawn_workflow):
         assert draft.ctx.workflows["other-wf"] is other
     finally:
         pipelineManager.ctx.workflows.pop("other-wf", None)
+
+
+# ---------------------------------------------------------------------------
+# Deleting a workflow must take its instances with it
+# ---------------------------------------------------------------------------
+
+async def test_deleting_a_workflow_deletes_its_instances(spawn_workflow):
+    spawned = [spawn_workflow.spawn_instance() for _ in range(3)]
+    assert all(inst.uuid in pipelineManager.ctx.instances for inst in spawned)
+
+    await delete_workflow(spawn_workflow.uuid)
+
+    assert spawn_workflow.uuid not in pipelineManager.ctx.workflows
+    for inst in spawned:
+        assert inst.uuid not in pipelineManager.ctx.instances
+
+
+async def test_deleting_a_workflow_leaves_other_workflows_instances_alone(spawn_workflow):
+    keeper = Workflow(pipelineManager.ctx)
+    keeper.uuid = "keeper-wf"
+    pipelineManager.ctx.workflows["keeper-wf"] = keeper
+    try:
+        doomed = spawn_workflow.spawn_instance()
+        survivor = keeper.spawn_instance()
+
+        await delete_workflow(spawn_workflow.uuid)
+
+        assert doomed.uuid not in pipelineManager.ctx.instances
+        assert pipelineManager.ctx.instances[survivor.uuid] is survivor
+    finally:
+        pipelineManager.ctx.instances.pop("keeper-wf", None)
+        for inst in keeper.get_instances():
+            pipelineManager.ctx.instances.pop(inst.uuid, None)
+        pipelineManager.ctx.workflows.pop("keeper-wf", None)
+
+
+async def test_no_instance_outlives_its_workflow_in_the_saved_state(spawn_workflow):
+    spawn_workflow.spawn_instance()
+
+    await delete_workflow(spawn_workflow.uuid)
+
+    workflow_uuids = set(pipelineManager.ctx.workflows)
+    orphans = [
+        inst.uuid
+        for inst in pipelineManager.ctx.instances.values()
+        if inst.workflow_uuid not in workflow_uuids
+    ]
+    assert orphans == []
