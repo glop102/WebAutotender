@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from functools import partial
 import os
 import shlex
+from pathlib import PurePath
 
 from pipeline_backend import *
 from pipeline_backend.commands_builtin import *
@@ -174,9 +175,13 @@ async def scp_download_folder(instance: Instance, serverInfo: Dictionary, remote
     async with open_ssh_pipe(instance, serverInfo) as connection:
         if not connection:
             return CommandReturnStatus.Error
+        # The destination has to be a PurePath, not a str. asyncssh reads a plain string
+        # as scp's own "host:path" syntax, so any local path holding a colon
+        # gets split at that colon and the leading half is dialled as a hostname.
+        # eg "Star Trek: Next Generation" will trigger it
         await asyncssh.scp(
             (connection, shlex.quote(remotepath.value)),
-            localpath.value,
+            PurePath(localpath.value),
             recurse=True,
             progress_handler=partial(file_download_progress_callback,instance,dict()),
         )
@@ -193,9 +198,10 @@ async def scp_download_file(instance: Instance, serverInfo: Dictionary, remotepa
             return CommandReturnStatus.Error
         instance.log_line(f"Downloading '{remotepath.value}'\nto '{localpath.value}'")
         starting_time = datetime.now()
+        # Note: PurePath() required for allowing path names with colons
         await asyncssh.scp(
             (connection, shlex.quote(remotepath.value)),
-            localpath.value,
+            PurePath(localpath.value),
             recurse=False,
             progress_handler=partial(file_download_progress_callback,instance,dict()),
         )
