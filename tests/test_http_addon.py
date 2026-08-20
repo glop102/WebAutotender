@@ -1,4 +1,6 @@
+from datetime import datetime, timedelta
 from io import BytesIO
+import urllib.error
 
 from builtin_addons.http import http_download_file
 from pipeline_backend.commands import CommandReturnStatus
@@ -22,6 +24,9 @@ class FakeResponse:
 
     def read(self, size=-1):
         return self._data.read(size)
+
+    def close(self):
+        self.closed = True
 
 
 def make_instance():
@@ -51,3 +56,43 @@ async def test_http_download_file_writes_response_and_sends_cookie(monkeypatch, 
     assert captured["timeout"] == 30
     assert captured["request"].get_header("Cookie") == "_UserID=1; _SessionID=abc"
     assert captured["request"].get_header("Referer") == "https://rtorrent.example/"
+
+
+async def test_http_download_file_yields_when_the_host_throttles_us(monkeypatch, tmp_path):
+    def fake_urlopen(request, timeout):
+        raise urllib.error.HTTPError(
+            request.full_url, 429, "Too Many Requests", {"Retry-After": "90"}, None
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    instance = make_instance()
+    before = datetime.now()
+
+    result = await http_download_file(
+        instance,
+        Dictionary({}),
+        String("https://throttled.example/download/files/file.mkv"),
+        String(str(tmp_path / "download.bin")),
+    )
+
+    # A throttle is a delay rather than a failure - the instance sleeps for as long
+    # as the host asked and comes back to the same step.
+    assert result == CommandReturnStatus.Yield | CommandReturnStatus.Keep_Position
+    assert instance.next_processing_time >= before + timedelta(seconds=89)
+    assert not (tmp_path / "download.bin").exists()
+
+
+async def test_http_download_file_errors_on_a_non_throttling_http_error(monkeypatch, tmp_path):
+    def fake_urlopen(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+    result = await http_download_file(
+        make_instance(),
+        Dictionary({}),
+        String("https://missing.example/download/files/file.mkv"),
+        String(str(tmp_path / "download.bin")),
+    )
+
+    assert result == CommandReturnStatus.Error

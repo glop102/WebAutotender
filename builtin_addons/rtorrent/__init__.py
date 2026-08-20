@@ -1,13 +1,13 @@
 from pipeline_backend import *
 from pipeline_backend.commands_builtin import *
 from pipeline_backend.commands_builtin import yield_for_seconds
+from pipeline_backend.utils import HttpThrottled, http_get_bytes
 
 import asyncio
 import hashlib
 import http.client
 import urllib.parse
 import xmlrpc.client
-import urllib.request
 
 _server_locks: dict[str, asyncio.Lock] = {}
 
@@ -137,7 +137,7 @@ class Server:
         else:
             # workaround for whatbox getting banned from downloading from nyaa.si:
             # download the torrent file here and push the raw bytes to rtorrent
-            torrent_bytes = await asyncio.to_thread(lambda: urllib.request.urlopen(url).read())
+            torrent_bytes = await http_get_bytes(url)
             infohash = _infohash_from_torrent_bytes(torrent_bytes)
             await self.run_rpc(lambda: self.connection.load.raw_start("", torrent_bytes))
         while infohash not in await self.run_rpc(self.connection.download_list):
@@ -219,12 +219,17 @@ class Torrent:
 
 @Commands.register_command(category="rTorrent")
 async def rtorrent_add_torrent_to_server(instance:Instance,serverInfo:Dictionary,url:String,outputHashName:VariablePath)->CommandReturnStatus:
-    """Add a torrent URL or magnet link to an rTorrent server and store the resulting infohash.
+    """Add a torrent URL or magnet link to an rTorrent server and store the resulting infohash. A tracker that asks us to slow down makes the instance yield and try again later.
   serverInfo: Dictionary with keys URL, username, and password for the rTorrent XMLRPC endpoint.
   url: HTTP/HTTPS URL to a .torrent file, or a magnet link.
   outputHashName: Name of the variable to store the torrent infohash string in."""
     server = Server(instance,serverInfo)
-    torrent = await server.add_url_to_rtorrent(url)
+    try:
+        torrent = await server.add_url_to_rtorrent(url)
+    except HttpThrottled as e:
+        instance.log_line(str(e))
+        yield_for_seconds(instance,Float(e.retry_after))
+        return CommandReturnStatus.Yield|CommandReturnStatus.Keep_Position
     instance[outputHashName] = String(torrent.infohash)
     return CommandReturnStatus.Success
 

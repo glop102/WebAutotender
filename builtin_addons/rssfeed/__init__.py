@@ -2,25 +2,39 @@ from pipeline_backend import *
 import asyncio
 import feedparser
 import traceback
+import urllib.error
 
 from pipeline_backend.commands_builtin import yield_for_seconds
+from pipeline_backend.utils import HttpThrottled, http_get_bytes
 
 # RSS Spec https://www.rssboard.org/rss-specification#requiredChannelElements
 
 @Commands.register_command(category="RSS Feed")
 async def rssfeed_get_entries(instance:Instance,feed_url:URL,output_list_name:VariablePath) -> CommandReturnStatus:
-    """Fetch all entries from an RSS feed and store them as a VariableList of Dictionaries, oldest-first. Yields and retries after 60 seconds on network errors.
+    """Fetch all entries from an RSS feed and store them as a VariableList of Dictionaries, oldest-first. Yields and retries after 60 seconds on network errors, or for as long as the feed asks for when it rate limits us.
   feed_url: URL of the RSS feed to fetch.
   output_list_name: Name of the variable to store the VariableList of entry Dictionaries in. Each entry may have keys: title, link, summary, id, published. Entries are reversed on the assumption the feed is newest-first, and only truly sorted when they carry a published date."""
     # gets all the items in an rssfeed at the given url and saves it to a variable, the first item being the oldest, the last being the newest
 
+    # We fetch the feed ourselves rather than handing feedparser the url, so that the
+    # request goes through the shared rate limiting and so an HTTP error is visible
+    # here - feedparser swallows one and just hands back an empty entry list.
     try:
-        parser = await asyncio.get_event_loop().run_in_executor(None, lambda: feedparser.parse(feed_url.value))
-    except Exception as e:
+        feed_data = await http_get_bytes(feed_url.value)
+    except HttpThrottled as e:
+        instance.log_line(str(e))
+        yield_for_seconds(instance,Float(e.retry_after))
+        return CommandReturnStatus.Yield | CommandReturnStatus.Keep_Position
+    except urllib.error.HTTPError as e:
+        instance.log_line(f"Error: The feed '{feed_url.value}' returned status {e.code}: {e.reason}")
+        return CommandReturnStatus.Error
+    except Exception:
         instance.log_line(traceback.format_exc())
         # Try again later, it is likely only a transitory problem
         yield_for_seconds(instance,Integer(60))
         return CommandReturnStatus.Yield | CommandReturnStatus.Keep_Position
+
+    parser = await asyncio.to_thread(feedparser.parse, feed_data)
 
     if len(parser.entries) == 0:
         instance[output_list_name] = VariableList()
