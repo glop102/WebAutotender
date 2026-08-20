@@ -295,6 +295,26 @@ def _apply_value_to_node(node, last_key, raw_value: str) -> None:
         node.value[last_key] = str(raw_value).strip()
 
 
+def _node_key(node, key):
+    """Resolve one path element against the container it indexes.
+
+    Path elements arrive correctly typed from JSON - int for a list index, str for a
+    Dictionary key - but the two must never be confused on the look of the key alone:
+    Dictionary keys are always strings (Dictionary.normalize enforces it), so a key
+    like "2024" has to stay a string or the lookup misses. Dispatch on the container.
+    """
+    if isinstance(node.value, dict):
+        return key if isinstance(key, str) else str(key)
+    return int(key)
+
+
+def _vars_walk(node, path: list):
+    """Follow path through nested WorkVariables and return the node it lands on."""
+    for k in path:
+        node = node.value[_node_key(node, k)]
+    return node
+
+
 def _vars_value(vars_dict: dict, var_name: str, path: list, raw_val: str) -> None:
     if var_name not in vars_dict:
         return
@@ -306,13 +326,8 @@ def _vars_value(vars_dict: dict, var_name: str, path: list, raw_val: str) -> Non
         except Exception:
             pass
     else:
-        node = target
-        for k in path[:-1]:
-            node = node.value[int(k)] if isinstance(k, int) else node.value[k]
-        last_key = path[-1]
-        if isinstance(last_key, str) and last_key.lstrip("-").isdigit():
-            last_key = int(last_key)
-        _apply_value_to_node(node, last_key, raw_val)
+        node = _vars_walk(target, path[:-1])
+        _apply_value_to_node(node, _node_key(node, path[-1]), raw_val)
 
 
 def _vars_type(vars_dict: dict, var_name: str, path: list, new_type_name: str) -> bool:
@@ -327,10 +342,8 @@ def _vars_type(vars_dict: dict, var_name: str, path: list, new_type_name: str) -
         converted = vars_dict[var_name].coerce_into_type(new_type)
         vars_dict[var_name] = converted if converted is not None else new_type()
     else:
-        node = vars_dict[var_name]
-        for k in path[:-1]:
-            node = node.value[k] if isinstance(k, int) else node.value[k]
-        last_key = path[-1]
+        node = _vars_walk(vars_dict[var_name], path[:-1])
+        last_key = _node_key(node, path[-1])
         existing = node.value[last_key]
         converted = existing.coerce_into_type(new_type)
         node.value[last_key] = converted if converted is not None else new_type()
@@ -341,9 +354,7 @@ def _vars_entry_add(vars_dict: dict, var_name: str, path: list, key) -> None:
     if var_name not in vars_dict:
         return
     from pipeline_backend.variables import String
-    node = vars_dict[var_name]
-    for k in path:
-        node = node.value[k] if isinstance(k, int) else node.value[k]
+    node = _vars_walk(vars_dict[var_name], path)
     if node.typename == "Dictionary":
         if not key:
             key = "new_key"
@@ -362,11 +373,9 @@ def _vars_entry_add(vars_dict: dict, var_name: str, path: list, key) -> None:
 def _vars_entry_delete(vars_dict: dict, var_name: str, path: list, idx_raw, key) -> None:
     if var_name not in vars_dict:
         return
-    node = vars_dict[var_name]
-    for k in path:
-        node = node.value[k] if isinstance(k, int) else node.value[k]
+    node = _vars_walk(vars_dict[var_name], path)
     if key is not None:
-        node.value.pop(key, None)
+        node.value.pop(str(key), None)
     elif idx_raw is not None:
         del node.value[int(idx_raw)]
 
@@ -374,9 +383,7 @@ def _vars_entry_delete(vars_dict: dict, var_name: str, path: list, idx_raw, key)
 def _vars_entry_reorder(vars_dict: dict, var_name: str, path: list, order: list) -> None:
     if var_name not in vars_dict:
         return
-    node = vars_dict[var_name]
-    for k in path:
-        node = node.value[k] if isinstance(k, int) else node.value[k]
+    node = _vars_walk(vars_dict[var_name], path)
     try:
         new_order = [int(i) for i in order]
         node.value = [node.value[i] for i in new_order if 0 <= i < len(node.value)]
