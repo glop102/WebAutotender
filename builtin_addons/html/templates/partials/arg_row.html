@@ -10,7 +10,10 @@
     step_idx     : int
     var_types    : list[str]
 #}
-{% set _ctx    = '"ctx_type": "step_arg", "ctx_uuid": "' ~ workflow_uuid ~ '", "ctx_proc": "' ~ proc_name ~ '", "ctx_step": ' ~ step_idx %}
+{# _ctx is a dict; every payload below is rendered with |tojson so a quote or apostrophe
+   in a procedure or argument name cannot break out of the attribute. #}
+{% set _ctx    = {"ctx_type": "step_arg", "ctx_uuid": workflow_uuid, "ctx_proc": proc_name, "ctx_step": step_idx} %}
+{% set _bv     = dict(_ctx, var_name=arg_name, path="[]") %}
 {% set _target = "#step-" ~ proc_name ~ "-" ~ step_idx %}
 
 {# Normalise to a list; append VariablePath if the command didn't already declare it #}
@@ -33,7 +36,7 @@
             hx-post="/ui/variable/type"
             hx-target="{{ _target }}"
             hx-swap="outerHTML"
-            hx-vals='{"var_name": "{{ arg_name }}", "path": "[]", {{ _ctx }}}'
+            hx-vals='{{ _bv | tojson }}'
             hx-trigger="change">
       {% for t in _types %}
       <option value="{{ t }}" {% if t == _cur_type %}selected{% endif %}>{{ t }}</option>
@@ -42,7 +45,7 @@
     {% if not _is_complex %}
     <input class="var-input" type="text" name="value" value="{{ arg_var.value if arg_var else '' }}"
            hx-post="/ui/variable/value" hx-trigger="change" hx-swap="none"
-           hx-vals='{"var_name": "{{ arg_name }}", "path": "[]", {{ _ctx }}}'>
+           hx-vals='{{ _bv | tojson }}'>
     {% endif %}
   </div>
 
@@ -56,17 +59,13 @@
         {% endfor %}
       {% endif %}
       <div class="var-row">
-        <input type="text" placeholder="new key" id="arg-dict-key-{{ arg_name }}-{{ proc_name }}-{{ step_idx }}">
+        <input type="text" placeholder="new key">
         <button type="button" class="btn btn-sm"
-                onclick="(function(){
-                  var k=document.getElementById('arg-dict-key-{{ arg_name }}-{{ proc_name }}-{{ step_idx }}').value.trim();
-                  if(!k) return;
-                  htmx.ajax('POST','/ui/variable/entry/add',{
-                    target:'{{ _target }}',
-                    swap:'outerHTML',
-                    values:Object.assign({var_name:'{{ arg_name }}',path:'[]',key:k},{ {{ _ctx }} })
-                  });
-                })()">+ Add Key</button>
+                data-add-key-ep="/ui/variable/entry/add"
+                data-vals='{{ _bv | tojson }}'
+                data-target="{{ _target }}"
+                data-swap="outerHTML"
+                onclick="addDictKey(this)">+ Add Key</button>
       </div>
 
     {% elif _cur_type == 'VariableList' %}
@@ -79,7 +78,7 @@
       <button type="button" class="btn btn-sm"
               hx-post="/ui/variable/entry/add"
               hx-target="{{ _target }}" hx-swap="outerHTML"
-              hx-vals='{"var_name": "{{ arg_name }}", "path": "[]", {{ _ctx }}}'>+ Add Entry</button>
+              hx-vals='{{ _bv | tojson }}'>+ Add Entry</button>
 
     {% elif _cur_type in ('StringList', 'VariableNameList') %}
       {% if arg_var %}
@@ -87,18 +86,18 @@
         <div class="var-row">
           <input type="text" value="{{ item }}"
                  hx-post="/ui/variable/value" hx-trigger="change" hx-swap="none"
-                 hx-vals='{"var_name": "{{ arg_name }}", "path": {{ ([idx] | tojson) | tojson }}, {{ _ctx }}}'>
+                 hx-vals='{{ dict(_ctx, var_name=arg_name, path=([idx] | tojson)) | tojson }}'>
           <button type="button" class="btn btn-sm btn-danger"
                   hx-post="/ui/variable/entry/delete"
                   hx-target="{{ _target }}" hx-swap="outerHTML"
-                  hx-vals='{"var_name": "{{ arg_name }}", "path": "[]", "idx": {{ idx }}, {{ _ctx }}}'>×</button>
+                  hx-vals='{{ dict(_bv, idx=idx) | tojson }}'>×</button>
         </div>
         {% endfor %}
       {% endif %}
       <button type="button" class="btn btn-sm"
               hx-post="/ui/variable/entry/add"
               hx-target="{{ _target }}" hx-swap="outerHTML"
-              hx-vals='{"var_name": "{{ arg_name }}", "path": "[]", {{ _ctx }}}'>+ Add</button>
+              hx-vals='{{ _bv | tojson }}'>+ Add</button>
     {% endif %}
   </div>
   {% endif %}

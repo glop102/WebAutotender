@@ -10,8 +10,8 @@
     dirty        : bool
 #}
 
-{% set _ctx_constants = '"ctx_type": "wf_var", "ctx_uuid": "' ~ workflow_uuid ~ '", "ctx_section": "constants"' %}
-{% set _ctx_setup     = '"ctx_type": "wf_var", "ctx_uuid": "' ~ workflow_uuid ~ '", "ctx_section": "setup_variables"' %}
+{% set _ctx_constants = {"ctx_type": "wf_var", "ctx_uuid": workflow_uuid, "ctx_section": "constants"} %}
+{% set _ctx_setup     = {"ctx_type": "wf_var", "ctx_uuid": workflow_uuid, "ctx_section": "setup_variables"} %}
 
 <div id="design-form">
 

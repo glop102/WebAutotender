@@ -252,6 +252,38 @@ function handleRenameKey(evt, input) {
     if (evt.key === 'Enter')  { evt.preventDefault(); commitRename(input); }
     if (evt.key === 'Escape') { cancelRename(input); }
 }
+function startProcRename(btn) {
+    const hdr = btn.closest('.procedure-header');
+    hdr.querySelector('.procedure-name-view').style.display = 'none';
+    hdr.querySelector('.procedure-name-edit').style.display = 'flex';
+}
+function cancelProcRename(btn) {
+    const hdr = btn.closest('.procedure-header');
+    hdr.querySelector('.procedure-name-edit').style.display = 'none';
+    hdr.querySelector('.procedure-name-view').style.display = 'flex';
+}
+function commitProcRename(btn) {
+    const hdr = btn.closest('.procedure-header');
+    const newName = hdr.querySelector('.proc-rename-input').value.trim();
+    if (!newName) return;
+    if (newName === btn.dataset.procName) { cancelProcRename(btn); return; }
+    htmx.ajax('POST', btn.dataset.renameEp, {
+        target: '#tab-content',
+        swap: 'innerHTML',
+        values: { proc_name: btn.dataset.procName, new_name: newName }
+    });
+}
+function addDictKey(btn) {
+    const input = btn.closest('.var-row').querySelector('input[type="text"]');
+    const key = input.value.trim();
+    if (!key) return;
+    const vals = Object.assign({ key: key }, JSON.parse(btn.dataset.vals || '{}'));
+    htmx.ajax('POST', btn.dataset.addKeyEp, {
+        target: btn.dataset.target,
+        swap: btn.dataset.swap,
+        values: vals
+    });
+}
 
 // Track selected workflow for sidebar highlight
 let _selectedWorkflowUuid = '';

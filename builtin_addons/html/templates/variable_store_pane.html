@@ -14,7 +14,7 @@
     empty_msg      : str
     description    : str   (optional)
 #}
-{% set _ctx = '"ctx_type": "' ~ ctx_type ~ '"' %}
+{% set _ctx = {"ctx_type": ctx_type} %}
 <div id="{{ pane_id }}">
   <h2 class="pane-title">{{ title }}{% if dirty %} *{% endif %}</h2>
   {% if description %}

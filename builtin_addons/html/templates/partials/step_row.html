@@ -34,7 +34,7 @@
             hx-post="/ui/workflow/{{ workflow_uuid }}/procedure/step/delete"
             hx-target="closest .procedure-section"
             hx-swap="outerHTML"
-            hx-vals='{"proc_name": "{{ proc_name }}", "idx": {{ step_idx }}}'>Delete</button>
+            hx-vals='{{ {"proc_name": proc_name, "idx": step_idx} | tojson }}'>Delete</button>
 
     {% set _doc = command_docs.get(step.command_name) %}
     {% if _doc %}

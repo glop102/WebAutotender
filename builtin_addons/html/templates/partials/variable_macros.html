@@ -8,17 +8,18 @@
                  reorderable=false) %}
 
 {# ── shared snippets ──────────────────────────────────────── #}
-{# ctx_vals is a raw JSON fragment: e.g. '"ctx_type":"wf_var","ctx_uuid":"…","ctx_section":"constants"'
-   _ctx_obj wraps it in braces for use as a JS object literal in inline onclick handlers. #}
-{% set _ctx_obj = '{' ~ ctx_vals ~ '}' %}
+{# ctx_vals is a dict, e.g. {"ctx_type": "wf_var", "ctx_uuid": "…", "ctx_section": "constants"}.
+   Every hx-vals/data-* payload below is built as a dict and rendered with |tojson, which
+   escapes ' < & as unicode escapes - so the result is always safe inside a single-quoted
+   attribute no matter what the user named a variable. Never assemble these by hand. #}
 
 {# Paths are double-encoded: path array → JSON string → JSON string value in hx-vals.
    This is required because HTMX serialises array hx-vals values via Array.toString()
    (comma-joined, empty string for []), not JSON.stringify. Passing a pre-serialised
    string means HTMX sends it correctly and the server can json.loads() it. #}
-{% set _bv = '"var_name": "' ~ var_name ~ '", "path": ' ~ ((path | tojson) | tojson) ~ ', ' ~ ctx_vals %}
+{% set _bv = dict(ctx_vals, var_name=var_name, path=(path | tojson)) %}
 {# parent path: path without the last element, for entry-level delete buttons #}
-{% set _pv = '"var_name": "' ~ var_name ~ '", "path": ' ~ ((path[:-1] | tojson) | tojson) ~ ', ' ~ ctx_vals %}
+{% set _pv = dict(ctx_vals, var_name=var_name, path=(path[:-1] | tojson)) %}
 
 {# ── label shown to the left of each row ─────────────────── #}
 {% if not path %}
@@ -39,7 +40,7 @@
           data-rename-ep="/ui/variable/rename"
           data-target="{{ structural_target }}"
           data-swap="{{ structural_swap }}"
-          data-ctx='{{ _ctx_obj }}'>{{ _label }}</span>
+          data-ctx='{{ ctx_vals | tojson }}'>{{ _label }}</span>
     <button type="button" class="btn btn-sm vn-pencil" onclick="startRename(this)" title="Rename">✏</button>
     <span class="vn-edit-group">
       <input type="text" class="var-name-edit" value="{{ var_name }}"
@@ -57,7 +58,7 @@
           hx-post="/ui/variable/type"
           hx-target="{{ structural_target }}"
           hx-swap="{{ structural_swap }}"
-          hx-vals='{ {{ _bv }} }'
+          hx-vals='{{ _bv | tojson }}'
           hx-trigger="change">
     {% for t in var_types %}
     <option value="{{ t }}" {% if t == var.typename %}selected{% endif %}>{{ t }}</option>
@@ -73,7 +74,7 @@
     {% else %}
       <input class="var-input" type="text" name="value" value="{{ var.value }}"
              hx-post="/ui/variable/value" hx-trigger="change" hx-swap="none"
-             hx-vals='{ {{ _bv }} }'>
+             hx-vals='{{ _bv | tojson }}'>
     {% endif %}
 
   {% elif var.typename == 'URL' %}
@@ -82,7 +83,7 @@
     {% else %}
       <input class="var-input" type="url" name="value" value="{{ var.value }}"
              hx-post="/ui/variable/value" hx-trigger="change" hx-swap="none"
-             hx-vals='{ {{ _bv }} }'>
+             hx-vals='{{ _bv | tojson }}'>
     {% endif %}
 
   {% elif var.typename == 'Boolean' %}
@@ -91,7 +92,7 @@
     {% else %}
       <select class="var-input" name="value"
               hx-post="/ui/variable/value" hx-trigger="change" hx-swap="none"
-              hx-vals='{ {{ _bv }} }'>
+              hx-vals='{{ _bv | tojson }}'>
         <option value="true"  {% if var.value %}selected{% endif %}>true</option>
         <option value="false" {% if not var.value %}selected{% endif %}>false</option>
       </select>
@@ -103,7 +104,7 @@
     {% else %}
       <input class="var-input" type="number" step="1" name="value" value="{{ var.value }}"
              hx-post="/ui/variable/value" hx-trigger="change" hx-swap="none"
-             hx-vals='{ {{ _bv }} }'>
+             hx-vals='{{ _bv | tojson }}'>
     {% endif %}
 
   {% elif var.typename == 'Float' %}
@@ -112,7 +113,7 @@
     {% else %}
       <input class="var-input" type="number" name="value" value="{{ var.value }}"
              hx-post="/ui/variable/value" hx-trigger="change" hx-swap="none"
-             hx-vals='{ {{ _bv }} }'>
+             hx-vals='{{ _bv | tojson }}'>
     {% endif %}
 
   {% elif var.typename in ('StringList', 'VariableNameList') %}
@@ -121,10 +122,10 @@
          {% if not readonly and reorderable %}
          data-reorder-url="/ui/variable/entry/reorder"
          data-var-name="{{ var_name }}"
-         data-path="{{ path | tojson }}"
+         data-path='{{ path | tojson }}'
          data-target="{{ structural_target }}"
          data-swap="{{ structural_swap }}"
-         data-ctx='{{ _ctx_obj }}'
+         data-ctx='{{ ctx_vals | tojson }}'
          {% endif %}>
       {% for idx, item in var.value | enumerate %}
       <div class="var-row" data-idx="{{ idx }}">
@@ -136,11 +137,11 @@
           {% endif %}
           <input type="text" name="value" value="{{ item }}"
                  hx-post="/ui/variable/value" hx-trigger="change" hx-swap="none"
-                 hx-vals='{ "var_name": "{{ var_name }}", "path": {{ ((path + [idx]) | tojson) | tojson }}, {{ ctx_vals }} }'>
+                 hx-vals='{{ dict(ctx_vals, var_name=var_name, path=((path + [idx]) | tojson)) | tojson }}'>
           <button type="button" class="btn btn-sm btn-danger"
                   hx-post="/ui/variable/entry/delete"
                   hx-target="{{ structural_target }}" hx-swap="{{ structural_swap }}"
-                  hx-vals='{ "var_name": "{{ var_name }}", "path": {{ ((path | tojson) | tojson) }}, {{ ctx_vals }}, "idx": {{ idx }} }'>×</button>
+                  hx-vals='{{ dict(_bv, idx=idx) | tojson }}'>×</button>
         {% endif %}
       </div>
       {% endfor %}
@@ -148,7 +149,7 @@
       <button type="button" class="btn btn-sm"
               hx-post="/ui/variable/entry/add"
               hx-target="{{ structural_target }}" hx-swap="{{ structural_swap }}"
-              hx-vals='{ {{ _bv }} }'>+ Add</button>
+              hx-vals='{{ _bv | tojson }}'>+ Add</button>
       {% endif %}
     </div>
 
@@ -158,10 +159,10 @@
          {% if not readonly and reorderable %}
          data-reorder-url="/ui/variable/entry/reorder"
          data-var-name="{{ var_name }}"
-         data-path="{{ path | tojson }}"
+         data-path='{{ path | tojson }}'
          data-target="{{ structural_target }}"
          data-swap="{{ structural_swap }}"
-         data-ctx='{{ _ctx_obj }}'
+         data-ctx='{{ ctx_vals | tojson }}'
          {% endif %}>
       {% for idx, item in var.value | enumerate %}
         {{ var_row(var_name, item, path + [idx], readonly,
@@ -172,7 +173,7 @@
       <button type="button" class="btn btn-sm"
               hx-post="/ui/variable/entry/add"
               hx-target="{{ structural_target }}" hx-swap="{{ structural_swap }}"
-              hx-vals='{ {{ _bv }} }'>+ Add Entry</button>
+              hx-vals='{{ _bv | tojson }}'>+ Add Entry</button>
       {% endif %}
     </div>
 
@@ -186,17 +187,13 @@
       {% endfor %}
       {% if not readonly %}
       <div class="var-row">
-        <input type="text" placeholder="new key" id="new-dict-key-{{ var_name }}-{{ path | join('-') }}">
+        <input type="text" placeholder="new key">
         <button type="button" class="btn btn-sm"
-                onclick="(function(){
-                  var k=document.getElementById('new-dict-key-{{ var_name }}-{{ path | join('-') }}').value.trim();
-                  if(!k) return;
-                  htmx.ajax('POST','/ui/variable/entry/add',{
-                    target:'{{ structural_target }}',
-                    swap:'{{ structural_swap }}',
-                    values:Object.assign({var_name:'{{ var_name }}',path:'{{ path | tojson }}',key:k},{{ _ctx_obj }})
-                  });
-                })()">+ Add Key</button>
+                data-add-key-ep="/ui/variable/entry/add"
+                data-vals='{{ _bv | tojson }}'
+                data-target="{{ structural_target }}"
+                data-swap="{{ structural_swap }}"
+                onclick="addDictKey(this)">+ Add Key</button>
       </div>
       {% endif %}
     </div>
@@ -214,20 +211,20 @@
         <button type="button" class="btn btn-sm btn-danger"
                 hx-post="/ui/variable/entry/delete"
                 hx-target="{{ structural_target }}" hx-swap="{{ structural_swap }}"
-                hx-vals='{ {{ _pv }}, "key": "{{ path[-1] }}" }'>×</button>
+                hx-vals='{{ dict(_pv, key=path[-1]) | tojson }}'>×</button>
       {% else %}
         {# list entry #}
         <button type="button" class="btn btn-sm btn-danger"
                 hx-post="/ui/variable/entry/delete"
                 hx-target="{{ structural_target }}" hx-swap="{{ structural_swap }}"
-                hx-vals='{ {{ _pv }}, "idx": {{ path[-1] }} }'>×</button>
+                hx-vals='{{ dict(_pv, idx=path[-1]) | tojson }}'>×</button>
       {% endif %}
     {% elif allow_delete %}
       {# top-level delete #}
       <button type="button" class="btn btn-sm btn-danger"
               hx-post="/ui/variable/delete"
               hx-target="{{ structural_target }}" hx-swap="{{ structural_swap }}"
-              hx-vals='{ {{ _bv }} }'>Delete</button>
+              hx-vals='{{ _bv | tojson }}'>Delete</button>
     {% endif %}
   {% endif %}
 
