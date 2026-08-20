@@ -1,4 +1,6 @@
+import re
 import pytest
+from datetime import datetime
 from pipeline_backend.instances import CONSOLE_LOG_MAX_LINES, Instance
 from pipeline_backend.workflows import Workflow
 from pipeline_backend.variables import String, Integer, Float, VariablePath, StringList, VariableList, VariableNameList, Dictionary
@@ -250,9 +252,27 @@ class TestDotNotationSet:
             inst["x.key"] = String("val")
 
 
-def log_lines(inst):
+STAMP_PATTERN = re.compile(r"^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] ")
+
+
+def raw_log_lines(inst):
     """The log always ends in a newline, so drop the trailing empty entry."""
     return inst.console_log.split("\n")[:-1]
+
+
+def log_lines(inst):
+    """The logged lines with the leading timestamp (or its indent) taken back off, so a
+    test can assert on the message it actually logged."""
+    stamp_width = len(datetime.now().strftime("[%Y-%m-%d %H:%M:%S] "))
+    stripped = []
+    for line in raw_log_lines(inst):
+        if STAMP_PATTERN.match(line):
+            stripped.append(line[stamp_width:])
+        elif line.startswith(" " * stamp_width):
+            stripped.append(line[stamp_width:])
+        else:
+            stripped.append(line)
+    return stripped
 
 
 class TestConsoleLog:
@@ -261,6 +281,36 @@ class TestConsoleLog:
         inst.log_line("first")
         inst.log_line("second")
         assert log_lines(inst) == ["first", "second"]
+
+    def test_every_entry_gets_a_timestamp(self, workflow):
+        inst = workflow.spawn_instance()
+        inst.log_line("first")
+        inst.log_line("second")
+        assert all(STAMP_PATTERN.match(line) for line in raw_log_lines(inst))
+
+    def test_the_timestamp_is_the_time_the_line_was_logged(self, workflow):
+        inst = workflow.spawn_instance()
+        before = datetime.now().replace(microsecond=0)
+        inst.log_line("something happened")
+        after = datetime.now()
+        stamped = datetime.strptime(raw_log_lines(inst)[0][1:20], "%Y-%m-%d %H:%M:%S")
+        assert before <= stamped <= after
+
+    def test_a_multi_line_entry_is_stamped_once_and_indented(self, workflow):
+        inst = workflow.spawn_instance()
+        # The whole traceback happened at one moment, so repeating the time on every line
+        # of it would be noise - the continuation lines just line up underneath instead
+        inst.log_line("Error: it broke\n  because of this\n  and that")
+        lines = raw_log_lines(inst)
+        assert STAMP_PATTERN.match(lines[0])
+        assert not any(STAMP_PATTERN.match(line) for line in lines[1:])
+        assert log_lines(inst) == ["Error: it broke", "  because of this", "  and that"]
+
+    def test_a_trailing_newline_does_not_leave_a_blank_indented_line(self, workflow):
+        inst = workflow.spawn_instance()
+        # traceback.format_exc() hands us a string that already ends in a newline
+        inst.log_line("boom\n")
+        assert log_lines(inst) == ["boom"]
 
     def test_log_is_capped(self, workflow):
         inst = workflow.spawn_instance()

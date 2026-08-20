@@ -10,6 +10,25 @@ from pipeline_backend.context import PipelineContext
 # Without a cap a long lived instance grows the log - and the saved state file - forever.
 CONSOLE_LOG_MAX_LINES = 50
 
+# Every entry is stamped with the time it happened, so a transient error can be told
+# apart from one that keeps repeating. Instances can sit yielded for days between steps,
+# so the date earns the extra width.
+LOG_TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+
+def stamp_log_entry(line: str) -> str:
+    """Put the current time in front of a log entry.
+
+    An entry can carry several lines - a traceback, a two line "downloading x to y" - and
+    those all happened at the one moment, so only the first line gets the time and the
+    rest are indented to sit underneath it."""
+    prefix = datetime.now().strftime(f"[{LOG_TIMESTAMP_FORMAT}] ")
+    # Trailing newlines are common (traceback.format_exc) and would otherwise each leave
+    # behind a line of nothing but the indent
+    first, *rest = line.rstrip("\n").split("\n")
+    indent = " " * len(prefix)
+    return "\n".join([prefix+first] + [indent+part if part else part for part in rest])
+
 
 class Instance:
     uuid: str
@@ -52,8 +71,8 @@ class Instance:
         return self.ctx.workflows[self.workflow_uuid]
 
     def log_line(self, line):
-        """Will add a line to the log. This will add its own newline to the end of the line. Only the most recent CONSOLE_LOG_MAX_LINES lines are kept."""
-        self.console_log += line+"\n"
+        """Will add a line to the log, stamped with the current time. This will add its own newline to the end of the line. Only the most recent CONSOLE_LOG_MAX_LINES lines are kept."""
+        self.console_log += stamp_log_entry(line)+"\n"
         self.trim_console_log()
 
     def trim_console_log(self) -> None:
