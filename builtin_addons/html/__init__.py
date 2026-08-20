@@ -146,7 +146,7 @@ class VariableStore:
 
     def render(self, request: Request):
         return templates.TemplateResponse(
-            "variable_store_pane.html", {"request": request, **self._ctx()}
+            request, "variable_store_pane.html", self._ctx()
         )
 
     def render_html(self) -> str:
@@ -456,9 +456,9 @@ async def sse_stream(request: Request):
 def get_ui(request: Request):
     workflows = list(pipelineManager.ctx.workflows.values())
     return templates.TemplateResponse(
+        request,
         "base.html",
         {
-            "request": request,
             "workflows": workflows,
             "selected_uuid": None,
             "globals_dirty": globals_store.is_dirty(),
@@ -474,9 +474,9 @@ def get_ui(request: Request):
 @router.get("/sidebar", response_class=HTMLResponse)
 def get_sidebar(request: Request, selected_uuid: str = ""):
     return templates.TemplateResponse(
+        request,
         "sidebar.html",
         {
-            "request": request,
             "workflows": list(pipelineManager.ctx.workflows.values()),
             "selected_uuid": selected_uuid,
             "globals_dirty": globals_store.is_dirty(),
@@ -499,7 +499,7 @@ def get_workflow_pane(request: Request, uuid: str):
     ctx["command_groups"] = Commands.get_commands_grouped()
     ctx["command_args"] = _command_args_for_template()
     ctx["command_docs"] = _command_docstrings_for_template()
-    return templates.TemplateResponse("workflow_pane.html", {"request": request, **ctx})
+    return templates.TemplateResponse(request, "workflow_pane.html", ctx)
 
 
 # ---------------------------------------------------------------------------
@@ -845,7 +845,7 @@ async def save_workflow(request: Request, uuid: str):
     pipelineManager.save_state()
 
     ctx = _design_context(uuid, pipelineManager.ctx.workflows[uuid])
-    return templates.TemplateResponse("workflow_design.html", {"request": request, **ctx})
+    return templates.TemplateResponse(request, "workflow_design.html", ctx)
 
 
 # ---------------------------------------------------------------------------
@@ -861,7 +861,7 @@ def discard_design(request: Request, uuid: str):
     # Drop the draft rather than resetting it; the next edit recreates it
     workflow_drafts.pop(uuid, None)
     ctx = _design_context(uuid, pipelineManager.ctx.workflows[uuid])
-    return templates.TemplateResponse("workflow_design.html", {"request": request, **ctx})
+    return templates.TemplateResponse(request, "workflow_design.html", ctx)
 
 
 # ---------------------------------------------------------------------------
@@ -874,8 +874,9 @@ def spawn_dialog(request: Request, uuid: str):
     if not wf:
         return HTMLResponse("Not found", status_code=404)
     return templates.TemplateResponse(
+        request,
         "partials/spawn_dialog.html",
-        {"request": request, "workflow": wf, "var_types": _var_type_names()},
+        {"workflow": wf, "var_types": _var_type_names()},
     )
 
 
@@ -999,7 +1000,7 @@ def design_var_add(request: Request, uuid: str, section: str = Form(...)):
         return HTMLResponse("Not found", status_code=404)
     _vars_add(_section_vars(draft, section), "new_var")
     ctx = _design_context(uuid, draft)
-    return templates.TemplateResponse("workflow_design.html", {"request": request, **ctx})
+    return templates.TemplateResponse(request, "workflow_design.html", ctx)
 
 
 
@@ -1022,7 +1023,7 @@ def procedure_add(request: Request, uuid: str):
     first_cmd = next(iter(Commands.commands), "")
     draft.procedures[name] = [ProcessingStep(first_cmd)] if first_cmd else [ProcessingStep()]
     ctx = _design_context(uuid, draft)
-    return templates.TemplateResponse("workflow_design.html", {"request": request, **ctx})
+    return templates.TemplateResponse(request, "workflow_design.html", ctx)
 
 
 @router.post("/workflow/{uuid}/procedure/delete", response_class=HTMLResponse)
@@ -1035,7 +1036,7 @@ async def procedure_delete(request: Request, uuid: str):
     if proc_name != "start":
         draft.procedures.pop(proc_name, None)
     ctx = _design_context(uuid, draft)
-    return templates.TemplateResponse("workflow_design.html", {"request": request, **ctx})
+    return templates.TemplateResponse(request, "workflow_design.html", ctx)
 
 
 @router.post("/workflow/{uuid}/procedure/rename", response_class=HTMLResponse)
@@ -1063,7 +1064,7 @@ async def procedure_rename(request: Request, uuid: str):
         new_procs[new_name if k == proc_name else k] = v
     draft.procedures = new_procs
     ctx = _design_context(uuid, draft)
-    return templates.TemplateResponse("workflow_design.html", {"request": request, **ctx})
+    return templates.TemplateResponse(request, "workflow_design.html", ctx)
 
 
 # ---------------------------------------------------------------------------
