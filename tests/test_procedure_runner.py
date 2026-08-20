@@ -6,6 +6,8 @@ from pipeline_backend.workflows import Workflow, RunStates, ProcessingStep
 from pipeline_backend.instances import Instance
 from pipeline_backend.variables import String, Integer, Float, VariablePath
 from pipeline_backend.manager import PipelineManager
+from pipeline_backend.commands import Commands
+from tests.test_instance import STAMP_PATTERN
 
 
 @pytest.fixture
@@ -312,3 +314,46 @@ class TestPauseInterruptsALoopingProcedure:
             await asyncio.gather(spin, return_exceptions=True)
 
         assert [i["n"].value for i in workers] == [50, 50]
+
+
+class TestErrorLogFormatting:
+    """The first line of a log entry is the one carrying the timestamp, so the error
+    headline has to land there rather than being pushed down by a stack trace."""
+
+    def _first_line(self, inst):
+        return inst.console_log.split("\n")[0]
+
+    async def test_a_thrown_exception_puts_the_headline_on_the_stamped_line(self, workflow, monkeypatch):
+        def explode(instance, msg):
+            raise RuntimeError("boom from inside the command")
+        monkeypatch.setattr(Commands, "get_command_by_name", lambda name: explode)
+        workflow.procedures["start"] = [ProcessingStep("log", msg=String("hi"))]
+        inst = workflow.spawn_instance()
+        result = await ProcedureRunner(inst).run_single_step()
+
+        assert CommandReturnStatus.Error in result
+        first = self._first_line(inst)
+        assert STAMP_PATTERN.match(first)
+        assert "Exception thrown by the command" in first
+        # the trace and the instance dump are still there, just underneath
+        assert "boom from inside the command" in inst.console_log
+        assert str(inst.uuid) in inst.console_log
+
+    async def test_a_missing_command_does_not_stamp_a_blank_first_line(self, workflow):
+        workflow.procedures["start"] = [ProcessingStep("no_such_command_exists")]
+        inst = workflow.spawn_instance()
+        await ProcedureRunner(inst).run_single_step()
+
+        first = self._first_line(inst)
+        assert STAMP_PATTERN.match(first)
+        assert "Unable to find the command" in first
+
+    async def test_one_error_produces_exactly_one_timestamp(self, workflow):
+        # the message and the instance dump are a single event and must share one stamp
+        workflow.procedures["start"] = [ProcessingStep("no_such_command_exists")]
+        inst = workflow.spawn_instance()
+        await ProcedureRunner(inst).run_single_step()
+
+        lines = inst.console_log.split("\n")[:-1]
+        assert len([l for l in lines if STAMP_PATTERN.match(l)]) == 1
+        assert len(lines) > 1  # the dump really did get logged, just unstamped

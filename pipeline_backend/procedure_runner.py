@@ -49,7 +49,7 @@ class ProcedureRunner:
         try:
             command:Callable = Commands.get_command_by_name(proc_step.command_name)
         except KeyError:
-            return self.__mark_error(f"\nError: Unable to find the command {proc_step.command_name}",True)
+            return self.__mark_error(f"Error: Unable to find the command {proc_step.command_name}",True)
 
         # check the vars it needs and resolve references if it is asking for a more concrete type but given a variable name, or error if given an invalid type
         variables_for_command:list|None = self.build_variables_list_for_command(proc_step)
@@ -63,7 +63,10 @@ class ProcedureRunner:
             else:
                 command_finish_state:CommandReturnStatus = command(*variables_for_command)
         except Exception as e:
-            return self.__mark_error(f"{traceback.format_exc()}\nError: Exception thrown by the command {proc_step.command_name} in instance:")
+            # Headline first, traceback after - the first line of an entry is the one that
+            # carries the timestamp and the one you scan for, so it cannot be buried under
+            # a screenful of stack frames
+            return self.__mark_error(f"Error: Exception thrown by the command {proc_step.command_name}\n{traceback.format_exc()}")
 
         # check return state
         if type(command_finish_state) != CommandReturnStatus:
@@ -93,8 +96,10 @@ class ProcedureRunner:
         self.instance.state = RunStates.Error
         if also_mark_workflow:
             self.workflow.state = RunStates.Error
-        self.instance.log_line(message)
-        self.instance.log_line(self.instance.__repr__())
+        # One error is one entry. Logging the message and the instance dump separately
+        # would stamp them with two different times and put the second stamp in the middle
+        # of what is really a single event.
+        self.instance.log_line(f"{message}\n{self.instance.__repr__()}")
         return CommandReturnStatus.Error
     
     def __check_deref_coerce_variable(self,given_var:WorkVariable,req_type:type[WorkVariable]|tuple[type[WorkVariable]])->WorkVariable|None:
