@@ -894,6 +894,7 @@ async def spawn_instance(request: Request, uuid: str):
 
     form = await request.form()
     overrides: dict[str, WorkVariable] = {}
+    rejected: list[str] = []
     for key, raw_val in form.items():
         if key.startswith("arg__"):
             var_name = key[5:]
@@ -911,9 +912,25 @@ async def spawn_instance(request: Request, uuid: str):
                     var.normalize()
                 except Exception:
                     pass
+                # The dialog renders a plain text box, which cannot express a list or a
+                # dict, so an override for one arrives as the str() of the old value and
+                # normalize() rejects it. Spawning anyway would leave e.g. a StringList
+                # whose value is a string, and the first command to iterate it would walk
+                # it character by character - so refuse the spawn instead.
+                if not var.is_valid():
+                    rejected.append(f"{var_name} ({cls.__name__})")
+                    continue
                 overrides[var_name] = var
 
-    inst = wf.spawn_instance(overrides)
+    if rejected:
+        # Leave the modal open so the values can be corrected
+        instances_html = templates.get_template("workflow_instances.html").render(
+            **_instances_context(wf)
+        )
+        toast = _toast_oob("Cannot spawn — invalid value for " + ", ".join(rejected))
+        return HTMLResponse(instances_html + toast)
+
+    wf.spawn_instance(overrides)
     await pipelineManager.notify_of_something_happening()
     pipelineManager.save_state()
 

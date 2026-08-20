@@ -13,17 +13,21 @@ from builtin_addons.html import (
     _vars_entry_delete,
     _vars_type,
     _vars_value,
+    spawn_instance,
     templates,
 )
 from pipeline_backend.commands import Commands
+from pipeline_backend.manager import pipelineManager
 from pipeline_backend.variables import (
+    Boolean,
     Dictionary,
     Integer,
     String,
     StringList,
     VariableList,
+    WorkVariable,
 )
-from pipeline_backend.workflows import ProcessingStep
+from pipeline_backend.workflows import ProcessingStep, Workflow
 
 
 def test_toast_oob_escapes_message_html():
@@ -168,3 +172,90 @@ def test_arg_rows_target_the_id_the_step_row_emits(proc_name):
 def test_proc_id_is_stable_and_distinguishes_procedures():
     assert _proc_id_filter("start") == _proc_id_filter("start")
     assert _proc_id_filter("start") != _proc_id_filter("finish")
+
+
+# ---------------------------------------------------------------------------
+# Spawning must refuse an override it cannot represent, rather than storing a
+# half-converted variable the first command would then misread.
+# ---------------------------------------------------------------------------
+
+class _FakeRequest:
+    """Enough of a Request for the spawn handler - it only awaits .form()."""
+
+    def __init__(self, form: dict):
+        self._form = form
+
+    async def form(self):
+        return self._form
+
+
+@pytest.fixture
+def spawn_workflow(monkeypatch):
+    """A workflow registered in the global context the html addon reads from."""
+    workflow = Workflow(pipelineManager.ctx)
+    workflow.name = "spawn test"
+    pipelineManager.ctx.workflows[workflow.uuid] = workflow
+
+    # Keep the handler from touching the on-disk state file
+    monkeypatch.setattr(pipelineManager, "save_state", lambda *a, **kw: None)
+
+    async def _noop(*a, **kw):
+        return None
+
+    monkeypatch.setattr(pipelineManager, "notify_of_something_happening", _noop)
+
+    yield workflow
+
+    for instance in workflow.get_instances():
+        pipelineManager.ctx.instances.pop(instance.uuid, None)
+    pipelineManager.ctx.workflows.pop(workflow.uuid, None)
+
+
+async def _spawn(workflow, var_name, argtype, raw_value):
+    request = _FakeRequest(
+        {f"arg__{var_name}": raw_value, f"argtype__{var_name}": argtype}
+    )
+    return await spawn_instance(request, workflow.uuid)
+
+
+@pytest.mark.parametrize(
+    "typename, raw_value",
+    [
+        ("StringList", "['a', 'b']"),
+        ("VariableNameList", "['a']"),
+        ("Dictionary", "{'k': 'v'}"),
+        ("Integer", "not a number"),
+    ],
+)
+async def test_spawn_rejects_an_override_it_cannot_parse(spawn_workflow, typename, raw_value):
+    spawn_workflow.setup_variables["arg"] = WorkVariable.class_from_name(typename)()
+
+    response = await _spawn(spawn_workflow, "arg", typename, raw_value)
+    body = response.body.decode()
+
+    assert spawn_workflow.get_instances() == []
+    assert "Cannot spawn" in body
+    assert typename in body
+    # the modal must stay open so the value can be corrected
+    assert 'hx-swap-oob="delete"' not in body
+
+
+async def test_spawn_accepts_a_valid_scalar_override(spawn_workflow):
+    spawn_workflow.setup_variables["arg"] = String("default")
+
+    response = await _spawn(spawn_workflow, "arg", "String", "chosen")
+
+    spawned = spawn_workflow.get_instances()
+    assert len(spawned) == 1
+    assert spawned[0].variables["arg"].value == "chosen"
+    assert 'hx-swap-oob="delete"' in response.body.decode()
+
+
+async def test_spawn_accepts_the_booleans_the_dialog_offers(spawn_workflow):
+    spawn_workflow.setup_variables["flag"] = Boolean(False)
+
+    await _spawn(spawn_workflow, "flag", "Boolean", "true")
+
+    spawned = spawn_workflow.get_instances()
+    assert len(spawned) == 1
+    assert spawned[0].variables["flag"].value is True
