@@ -823,16 +823,17 @@ async def save_workflow(request: Request, uuid: str):
     # Preserve runtime state
     draft.state = saved.state
 
-    # Flush draft → saved
+    # Flush draft → saved. Workflow.__deepcopy__ keeps ctx shared, so the copy is
+    # already wired to the live context.
     pipelineManager.ctx.workflows[uuid] = deepcopy(draft)
-    pipelineManager.ctx.workflows[uuid].ctx = pipelineManager.ctx  # reattach — deepcopy detaches ctx
-    # Reset draft to freshly saved state
-    workflow_drafts[uuid] = deepcopy(pipelineManager.ctx.workflows[uuid])
+    # The draft now matches what is stored, so stop pinning it - the next edit
+    # recreates it from the saved workflow.
+    workflow_drafts.pop(uuid, None)
 
     await eventsCallbackManager.signal_event(EventCallbacksManager.Events.RefreshWorkflows)
     pipelineManager.save_state()
 
-    ctx = _design_context(uuid, workflow_drafts[uuid])
+    ctx = _design_context(uuid, pipelineManager.ctx.workflows[uuid])
     return templates.TemplateResponse("workflow_design.html", {"request": request, **ctx})
 
 
@@ -846,8 +847,9 @@ def discard_design(request: Request, uuid: str):
         # Workflow was deleted out from under this tab - drop the stale draft too
         workflow_drafts.pop(uuid, None)
         return HTMLResponse("Not found", status_code=404)
-    workflow_drafts[uuid] = deepcopy(pipelineManager.ctx.workflows[uuid])
-    ctx = _design_context(uuid, workflow_drafts[uuid])
+    # Drop the draft rather than resetting it; the next edit recreates it
+    workflow_drafts.pop(uuid, None)
+    ctx = _design_context(uuid, pipelineManager.ctx.workflows[uuid])
     return templates.TemplateResponse("workflow_design.html", {"request": request, **ctx})
 
 

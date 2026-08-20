@@ -5,6 +5,7 @@ import pytest
 
 from builtin_addons.html import (
     _command_args_for_template,
+    _get_or_create_workflow_draft,
     _command_docstrings_for_template,
     _node_key,
     _proc_id_filter,
@@ -13,7 +14,10 @@ from builtin_addons.html import (
     _vars_entry_delete,
     _vars_type,
     _vars_value,
+    discard_design,
+    save_workflow,
     spawn_instance,
+    workflow_drafts,
     templates,
 )
 from pipeline_backend.commands import Commands
@@ -259,3 +263,49 @@ async def test_spawn_accepts_the_booleans_the_dialog_offers(spawn_workflow):
     spawned = spawn_workflow.get_instances()
     assert len(spawned) == 1
     assert spawned[0].variables["flag"].value is True
+
+
+# ---------------------------------------------------------------------------
+# Design drafts exist only while there are unsaved edits
+# ---------------------------------------------------------------------------
+
+async def test_saving_a_design_drops_the_draft(spawn_workflow):
+    draft = _get_or_create_workflow_draft(spawn_workflow.uuid)
+    draft.name = "edited"
+    assert spawn_workflow.uuid in workflow_drafts
+
+    await save_workflow(_FakeRequest({"name": "edited", "user_notes": ""}), spawn_workflow.uuid)
+
+    assert spawn_workflow.uuid not in workflow_drafts
+    assert pipelineManager.ctx.workflows[spawn_workflow.uuid].name == "edited"
+
+
+async def test_saved_workflow_is_wired_to_the_live_context(spawn_workflow):
+    _get_or_create_workflow_draft(spawn_workflow.uuid)
+
+    await save_workflow(_FakeRequest({"name": "edited", "user_notes": ""}), spawn_workflow.uuid)
+
+    assert pipelineManager.ctx.workflows[spawn_workflow.uuid].ctx is pipelineManager.ctx
+
+
+def test_discarding_a_design_drops_the_draft(spawn_workflow):
+    draft = _get_or_create_workflow_draft(spawn_workflow.uuid)
+    draft.name = "edited"
+
+    discard_design(None, spawn_workflow.uuid)
+
+    assert spawn_workflow.uuid not in workflow_drafts
+    assert pipelineManager.ctx.workflows[spawn_workflow.uuid].name == "spawn test"
+
+
+def test_a_draft_does_not_pin_a_copy_of_the_whole_context(spawn_workflow):
+    other = Workflow(pipelineManager.ctx)
+    other.uuid = "other-wf"
+    pipelineManager.ctx.workflows["other-wf"] = other
+    try:
+        draft = _get_or_create_workflow_draft(spawn_workflow.uuid)
+
+        assert draft.ctx is pipelineManager.ctx
+        assert draft.ctx.workflows["other-wf"] is other
+    finally:
+        pipelineManager.ctx.workflows.pop("other-wf", None)

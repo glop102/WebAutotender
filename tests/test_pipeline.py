@@ -1,4 +1,5 @@
 """Full pipeline tests: complete workflows executed end-to-end through ProcedureRunner."""
+from copy import deepcopy
 import pytest
 from pipeline_backend.procedure_runner import ProcedureRunner
 from pipeline_backend.workflows import Workflow, RunStates, ProcessingStep
@@ -300,3 +301,72 @@ class TestFileOrganiserPipeline:
         await ProcedureRunner(inst).run_instance_until_yield()
 
         assert inst.state == RunStates.Paused
+
+
+class TestWorkflowDeepCopy:
+    """A workflow copy must isolate its own data but keep sharing the context.
+
+    The web UI takes a deepcopy of a workflow for every design draft. Before
+    Workflow.__deepcopy__ existed that recursed through the shared PipelineContext
+    and duplicated every workflow, instance and global in the pipeline.
+    """
+
+    def _ctx_with_two_workflows(self):
+        mgr = PipelineManager()
+        first = Workflow(mgr.ctx)
+        first.uuid = "wf-1"
+        first.constants["c"] = String("original")
+        first.procedures["start"] = [ProcessingStep("noop")]
+        second = Workflow(mgr.ctx)
+        second.uuid = "wf-2"
+        mgr.ctx.workflows["wf-1"] = first
+        mgr.ctx.workflows["wf-2"] = second
+        return mgr.ctx, first, second
+
+    def test_copy_shares_the_pipeline_context(self):
+        ctx, first, _ = self._ctx_with_two_workflows()
+
+        clone = deepcopy(first)
+
+        assert clone.ctx is ctx
+
+    def test_copy_does_not_duplicate_the_other_workflows(self):
+        ctx, first, second = self._ctx_with_two_workflows()
+
+        clone = deepcopy(first)
+
+        assert clone.ctx.workflows["wf-2"] is second
+
+    def test_copy_does_not_duplicate_instances(self):
+        ctx, first, _ = self._ctx_with_two_workflows()
+        instance = first.spawn_instance()
+
+        clone = deepcopy(first)
+
+        assert clone.ctx.instances[instance.uuid] is instance
+
+    def test_copy_still_isolates_its_own_variables(self):
+        _, first, _ = self._ctx_with_two_workflows()
+
+        clone = deepcopy(first)
+        clone.constants["c"].value = "changed"
+
+        assert first.constants["c"].value == "original"
+
+    def test_copy_still_isolates_its_own_procedures(self):
+        _, first, _ = self._ctx_with_two_workflows()
+
+        clone = deepcopy(first)
+        clone.procedures["start"].append(ProcessingStep("added"))
+
+        assert len(first.procedures["start"]) == 1
+
+    def test_copy_carries_the_scalar_fields(self):
+        _, first, _ = self._ctx_with_two_workflows()
+        first.name = "named"
+        first.user_notes = "notes"
+        first.state = RunStates.Paused
+
+        clone = deepcopy(first)
+
+        assert (clone.name, clone.user_notes, clone.state) == ("named", "notes", RunStates.Paused)

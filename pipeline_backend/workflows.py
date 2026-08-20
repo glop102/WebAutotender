@@ -72,6 +72,26 @@ class Workflow:
         self.state = RunStates.Running
         self.user_notes = ""
 
+    def __deepcopy__(self, memo: dict) -> Workflow:
+        """Copy the workflow's own data while continuing to share the pipeline context.
+
+        ctx is the one shared PipelineContext holding every workflow, every instance
+        and all the globals. Letting deepcopy recurse into it would duplicate the
+        whole pipeline state every time something takes a copy of a single workflow
+        (the web UI does so for each design draft), and the copy would end up wired
+        to a detached context that no longer tracks reality.
+        """
+        clone = self.__class__(self.ctx)
+        memo[id(self)] = clone
+        clone.name = self.name
+        clone.uuid = self.uuid
+        clone.state = self.state
+        clone.user_notes = self.user_notes
+        clone.constants = deepcopy(self.constants, memo)
+        clone.setup_variables = deepcopy(self.setup_variables, memo)
+        clone.procedures = deepcopy(self.procedures, memo)
+        return clone
+
     def spawn_instance(self, setup_var_non_defaults: dict[str, variables.WorkVariable] = {}) -> instances.Instance:
         """Create a new Instance with some variables. The setup variables are optional, and if not everything is specified, will be filled with defaults as setup in the workflow. Can also be used to shadow values that are constants in the parent workflow."""
         #Note: Make sure Variables are a copy that we give to the instance, so the instance permuting does not change future workflow defaults
