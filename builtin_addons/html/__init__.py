@@ -822,8 +822,11 @@ async def save_workflow(request: Request, uuid: str):
 
 @router.post("/workflow/{uuid}/design/discard", response_class=HTMLResponse)
 def discard_design(request: Request, uuid: str):
-    if uuid in pipelineManager.ctx.workflows:
-        workflow_drafts[uuid] = deepcopy(pipelineManager.ctx.workflows[uuid])
+    if uuid not in pipelineManager.ctx.workflows:
+        # Workflow was deleted out from under this tab - drop the stale draft too
+        workflow_drafts.pop(uuid, None)
+        return HTMLResponse("Not found", status_code=404)
+    workflow_drafts[uuid] = deepcopy(pipelineManager.ctx.workflows[uuid])
     ctx = _design_context(uuid, workflow_drafts[uuid])
     return templates.TemplateResponse("workflow_design.html", {"request": request, **ctx})
 
