@@ -173,13 +173,7 @@
 </head>
 <body hx-ext="morph">
 
-<div id="sidebar"
-     hx-get="/ui/sidebar"
-     hx-trigger="refresh"
-     hx-target="#sidebar"
-     hx-swap="outerHTML">
-  {% include "sidebar.html" %}
-</div>
+{% include "sidebar.html" %}
 
 <div id="right-pane">
   <div id="right-pane-empty">Select a workflow from the sidebar</div>
@@ -286,18 +280,18 @@ function addDictKey(btn) {
     });
 }
 
-// Track selected workflow for sidebar highlight
-let _selectedWorkflowUuid = '';
+// Sidebar highlight. Clicking an entry marks it; from then on the sidebar tells the
+// server which entry is marked whenever it asks to be redrawn (hx-vals on #sidebar),
+// so the server renders the highlight and nothing has to put it back afterwards.
 document.addEventListener('click', evt => {
-    const wfEl = evt.target.closest('.sidebar-workflow[data-uuid]');
-    if (wfEl) { _selectedWorkflowUuid = wfEl.dataset.uuid; return; }
-    if (evt.target.closest('.sidebar-globals')) _selectedWorkflowUuid = '';
+    const entry = evt.target.closest('#sidebar [data-sel]');
+    if (!entry) return;
+    document.querySelectorAll('#sidebar .active').forEach(el => el.classList.remove('active'));
+    entry.classList.add('active');
 });
-
-function _reapplySidebarActive() {
-    document.querySelectorAll('.sidebar-workflow[data-uuid]').forEach(el => {
-        el.classList.toggle('active', el.dataset.uuid === _selectedWorkflowUuid);
-    });
+function selectedSidebarEntry() {
+    const entry = document.querySelector('#sidebar .active[data-sel]');
+    return entry ? entry.dataset.sel : '';
 }
 
 // SSE
@@ -355,7 +349,6 @@ document.addEventListener('htmx:afterSwap', () => {
         const el = document.getElementById(id);
         if (el) el.open = true;
     }
-    _reapplySidebarActive();
     initSortable();
     scrollConsoleLogs();
 });

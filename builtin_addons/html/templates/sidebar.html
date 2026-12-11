@@ -1,12 +1,16 @@
+{# hx-vals is inherited by every request made from inside the sidebar, so each one
+   carries the highlighted entry and any that redraws the sidebar can keep it. #}
 <div id="sidebar"
      hx-get="/ui/sidebar"
      hx-trigger="refresh"
      hx-target="#sidebar"
-     hx-swap="outerHTML">
+     hx-swap="outerHTML"
+     hx-vals='js:{selected_uuid: selectedSidebarEntry()}'>
   <h2>Workflows</h2>
   {% for wf in workflows %}
   <div class="sidebar-workflow {% if selected_uuid == wf.uuid %}active{% endif %}"
        data-uuid="{{ wf.uuid }}"
+       data-sel="{{ wf.uuid }}"
        hx-get="/ui/workflow/{{ wf.uuid }}"
        hx-target="#right-pane"
        hx-swap="innerHTML">
@@ -31,6 +35,7 @@
   <hr class="sidebar-divider">
 
   <div class="sidebar-globals {% if selected_uuid == '__globals__' %}active{% endif %}"
+       data-sel="__globals__"
        hx-get="/ui/globals"
        hx-target="#right-pane"
        hx-swap="innerHTML">
@@ -38,6 +43,7 @@
   </div>
 
   <div class="sidebar-globals {% if selected_uuid == '__secrets__' %}active{% endif %}"
+       data-sel="__secrets__"
        hx-get="/ui/secrets"
        hx-target="#right-pane"
        hx-swap="innerHTML">

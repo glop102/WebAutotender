@@ -25,6 +25,7 @@ from builtin_addons.html import (
     spawn_instance,
     workflow_drafts,
     templates,
+    toggle_workflow_pause,
 )
 from pipeline_backend.commands import Commands
 from pipeline_backend.event_callbacks import EventCallbacksManager
@@ -476,3 +477,33 @@ def test_base_template_loads_the_morph_extension():
     assert 'hx-ext="morph"' in base
     # served from the same folder the script tag points at
     assert (Path(templates.env.loader.searchpath[0]).parent / "static" / "idiomorph-ext.min.js").is_file()
+
+
+# ---------------------------------------------------------------------------
+# Sidebar highlight - rendered by the server from what the page says is selected
+# ---------------------------------------------------------------------------
+
+def _active_entries(sidebar_html: str) -> list[str]:
+    return re.findall(r'class="sidebar-\w+ active"\s+(?:data-uuid="[^"]*"\s+)?data-sel="([^"]*)"', sidebar_html)
+
+
+@pytest.mark.parametrize("selected", ["__globals__", "__secrets__"])
+def test_sidebar_highlights_the_variable_panes(selected):
+    html = templates.get_template("sidebar.html").render(
+        workflows=[], selected_uuid=selected, globals_dirty=False, secrets_dirty=False
+    )
+
+    assert _active_entries(html) == [selected]
+
+
+async def test_pausing_a_workflow_keeps_the_sidebar_highlight(spawn_workflow):
+    other = Workflow(pipelineManager.ctx)
+    pipelineManager.ctx.workflows[other.uuid] = other
+    try:
+        response = await toggle_workflow_pause(
+            _FakeRequest({"selected_uuid": other.uuid}), spawn_workflow.uuid
+        )
+    finally:
+        pipelineManager.ctx.workflows.pop(other.uuid, None)
+
+    assert _active_entries(response.body.decode()) == [other.uuid]

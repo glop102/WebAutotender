@@ -634,7 +634,8 @@ async def delete_workflow(uuid: str):
 # ---------------------------------------------------------------------------
 
 @router.post("/workflow/{uuid}/toggle_pause", response_class=HTMLResponse)
-async def toggle_workflow_pause(uuid: str):
+async def toggle_workflow_pause(request: Request, uuid: str):
+    form = await request.form()
     wf = pipelineManager.ctx.workflows.get(uuid)
     if not wf:
         return HTMLResponse("Not found", status_code=404)
@@ -645,7 +646,7 @@ async def toggle_workflow_pause(uuid: str):
         await pipelineManager.notify_of_something_happening()
     sidebar = templates.get_template("sidebar.html").render(
         workflows=list(pipelineManager.ctx.workflows.values()),
-        selected_uuid=None,
+        selected_uuid=form.get("selected_uuid", ""),
         globals_dirty=globals_store.is_dirty(),
         secrets_dirty=secrets_store.is_dirty(),
     )
