@@ -339,8 +339,9 @@ scrollConsoleLogs();
 
 // Sortable.js for procedure step reordering
 function initSortable() {
+    // Runs after every swap, so only wire up lists that are new to the page
     document.querySelectorAll('.step-list').forEach(el => {
-        if (el._sortable) el._sortable.destroy();
+        if (el._sortable) return;
         el._sortable = Sortable.create(el, {
             handle: '.step-drag-handle',
             animation: 150,
@@ -358,7 +359,7 @@ function initSortable() {
     });
 
     document.querySelectorAll('.var-list-sortable').forEach(el => {
-        if (el._sortable) el._sortable.destroy();
+        if (el._sortable) return;
         el._sortable = Sortable.create(el, {
             handle: '.var-drag-handle',
             animation: 150,
