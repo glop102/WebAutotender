@@ -301,8 +301,23 @@ function _reapplySidebarActive() {
 
 // SSE
 const _sse = new EventSource('/ui/events');
+// e.data is JSON: {"instance": uuid, "workflow": uuid or null}. Refresh only the row that changed; the
+// whole list is reloaded just for an instance there is no row for yet. A hidden tab does
+// nothing at all - it would be rebuilding DOM nobody is looking at, all day - and
+// catches up with one reload of the list when it is shown again.
+let _instancesStale = false;
 _sse.addEventListener('RefreshInstance', e => {
-    const container = document.getElementById('instances-' + e.data);
+    if (document.hidden) { _instancesStale = true; return; }
+    const msg = JSON.parse(e.data);
+    const row = document.getElementById('instance-detail-' + msg.instance);
+    if (row) { htmx.trigger(row, 'rowrefresh'); return; }
+    const container = msg.workflow && document.getElementById('instances-' + msg.workflow);
+    if (container) htmx.trigger(container, 'refresh');
+});
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !_instancesStale) return;
+    _instancesStale = false;
+    const container = document.querySelector('[id^="instances-"]');
     if (container) htmx.trigger(container, 'refresh');
 });
 _sse.addEventListener('RefreshWorkflows', e => {

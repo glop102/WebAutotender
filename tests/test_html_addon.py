@@ -1,3 +1,4 @@
+import json
 import re
 from html import unescape
 from pathlib import Path
@@ -5,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from builtin_addons.html import (
+    UISignalsQueue,
     _command_args_for_template,
     _get_or_create_workflow_draft,
     _instance_rev,
@@ -25,6 +27,7 @@ from builtin_addons.html import (
     templates,
 )
 from pipeline_backend.commands import Commands
+from pipeline_backend.event_callbacks import EventCallbacksManager
 from pipeline_backend.manager import pipelineManager
 from pipeline_backend.variables import (
     Boolean,
@@ -365,8 +368,8 @@ async def test_no_instance_outlives_its_workflow_in_the_saved_state(spawn_workfl
 
 # ---------------------------------------------------------------------------
 # Instance row refreshing. A page left open is refreshed for as long as it stays
-# open, so anything wasteful here is paid continuously - see the comment on
-# instance_row.html.
+# open, so anything wasteful here is paid continuously - see the comments on
+# instance_row.html and the RefreshInstance handler in base.html.
 # ---------------------------------------------------------------------------
 
 def _row_html(workflow, instance) -> str:
@@ -421,3 +424,28 @@ def test_row_of_a_deleted_instance_is_swapped_out(spawn_workflow):
     assert response.status_code == 200
     assert response.body == b""
 
+
+async def test_refresh_instance_event_names_the_instance_and_its_workflow(spawn_workflow):
+    instance = spawn_workflow.spawn_instance({})
+    queue = UISignalsQueue(None)
+
+    await queue.add_new_message(EventCallbacksManager.Events.RefreshInstance, instance.uuid)
+    await queue.add_new_message(EventCallbacksManager.Events.RefreshInstance, "already-deleted")
+
+    assert json.loads(queue.message_queue.get_nowait()["data"]) == {
+        "instance": instance.uuid,
+        "workflow": spawn_workflow.uuid,
+    }
+    # No workflow to name, but the instance still has to be, so its row can be dropped
+    assert json.loads(queue.message_queue.get_nowait()["data"]) == {
+        "instance": "already-deleted",
+        "workflow": None,
+    }
+
+
+async def test_other_events_still_carry_the_bare_uuid():
+    queue = UISignalsQueue(None)
+
+    await queue.add_new_message(EventCallbacksManager.Events.RefreshWorkflows, "some-uuid")
+
+    assert queue.message_queue.get_nowait() == {"event": "RefreshWorkflows", "data": "some-uuid"}

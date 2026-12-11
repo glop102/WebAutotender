@@ -446,8 +446,20 @@ class UISignalsQueue(ServerSideSignalsQueue):
         data: str = "",
     ):
         if event == EventCallbacksManager.Events.RefreshInstance:
+            # The page needs both halves: the instance to refresh just that one row
+            # when it is showing it, and the workflow to know whether the list on screen
+            # is the one to reload for an instance it has no row for yet. The workflow
+            # is null once the instance is gone (it deleted itself), in which case the
+            # row endpoint answers with nothing and the row drops out.
             inst = pipelineManager.ctx.instances.get(uuid)
-            uuid = inst.workflow_uuid if inst else uuid
+            await self.message_queue.put({
+                "event": event.name,
+                "data": json.dumps({
+                    "instance": uuid,
+                    "workflow": inst.workflow_uuid if inst else None,
+                }),
+            })
+            return
         await super().add_new_message(event, uuid, data)
 
 
@@ -893,7 +905,8 @@ def spawn_dialog(request: Request, uuid: str):
 
 
 # ---------------------------------------------------------------------------
-# Single instance row (polled by expanded running instances)
+# Single instance row (refreshed on its SSE event, and polled while it is expanded
+# and running so log lines written mid-step show up before the next yield)
 # ---------------------------------------------------------------------------
 
 @router.get("/workflow/{uuid}/instances/{iuuid}", response_class=HTMLResponse)
