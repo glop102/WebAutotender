@@ -8,7 +8,7 @@
 <div id="instances-{{ workflow.uuid }}"
      hx-get="/ui/workflow/{{ workflow.uuid }}/instances"
      hx-trigger="refresh"
-     hx-swap="outerHTML">
+     hx-swap="morph:outerHTML">
 
   {% if workflow.user_notes %}
   <details class="notes-details">

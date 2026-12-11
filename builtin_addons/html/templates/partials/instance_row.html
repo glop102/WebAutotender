@@ -10,13 +10,17 @@
   of a long step. In the poll filter "this.open" must keep its "this." - htmx resolves a
   bare identifier against the event and then window, and window.open is a function, so a
   bare "open" is always true and every running row polls whether expanded or not.
+
+  Everything that redraws a row or the list uses the morph swap, which patches the
+  elements already on the page rather than replacing them. That is what keeps a row
+  expanded, and its log scrolled where it was left, while it updates underneath.
 #}
 <details class="instance-details" id="instance-detail-{{ inst.uuid }}"
          data-state="{{ inst.state.name }}"
          hx-get="/ui/workflow/{{ workflow_uuid }}/instances/{{ inst.uuid }}"
          hx-vals='{{ {"rev": inst | instance_rev} | tojson }}'
          hx-trigger="every 2s [this.open && this.dataset.state==='Running' && !document.hidden], rowrefresh"
-         hx-swap="outerHTML">
+         hx-swap="morph:outerHTML">
   <summary>
     <span class="state-{{ inst.state.name | lower }}">{{ inst.state.name }}</span>
     <span class="instance-meta">{{ inst.processing_step[0] }}[{{ inst.processing_step[1] }}]</span>
@@ -25,7 +29,7 @@
     <button type="button" class="btn btn-sm"
             hx-post="/ui/workflow/{{ workflow_uuid }}/instances/{{ inst.uuid }}/toggle_pause"
             hx-target="closest #instances-{{ workflow_uuid }}"
-            hx-swap="outerHTML"
+            hx-swap="morph:outerHTML"
             onclick="event.preventDefault(); event.stopPropagation()"
             title="{% if inst.state.name == 'Running' %}Pause{% else %}Resume{% endif %}">
       {% if inst.state.name == 'Running' %}⏸{% else %}▶{% endif %}
@@ -33,7 +37,7 @@
     <button type="button" class="btn btn-sm btn-danger"
             hx-post="/ui/workflow/{{ workflow_uuid }}/instances/{{ inst.uuid }}/delete"
             hx-target="closest #instances-{{ workflow_uuid }}"
-            hx-swap="outerHTML"
+            hx-swap="morph:outerHTML"
             hx-confirm="Delete this instance?"
             onclick="event.preventDefault(); event.stopPropagation()">×</button>
   </summary>

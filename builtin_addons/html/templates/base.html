@@ -6,6 +6,7 @@
   <title>WebAutotender</title>
   <link rel="icon" href="/ui/static/favicon.ico">
   <script src="/ui/static/htmx.min.js"></script>
+  <script src="/ui/static/idiomorph-ext.min.js"></script>
   <script src="/ui/static/sortable.min.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -170,7 +171,7 @@
     .modal-actions { display: flex; gap: 0.5rem; margin-top: 1rem; justify-content: flex-end; }
   </style>
 </head>
-<body>
+<body hx-ext="morph">
 
 <div id="sidebar"
      hx-get="/ui/sidebar"
@@ -330,12 +331,24 @@ _sse.onerror = () => {
     document.getElementById('offline-overlay').style.display = 'flex';
 };
 
-// Preserve open <details> across HTMX swaps
+// A morph swap patches the page to match what the server sent, attribute by attribute,
+// and the server never sends "open" - whether a <details> is expanded is known only
+// here. So morphing is told to leave that one attribute as it found it.
+Idiomorph.defaults.callbacks.beforeAttributeUpdated =
+    (name, node) => !(name === 'open' && node.tagName === 'DETAILS');
+
+// The swaps that replace elements outright (everything outside the instances list)
+// lose that state with the element, so for those it is put back by id afterwards.
 let _openDetails = new Set();
 document.addEventListener('htmx:beforeSwap', () => {
     _openDetails = new Set(
         [...document.querySelectorAll('details[open]')].map(d => d.id).filter(Boolean)
     );
+    // A log that survives the swap should only follow new output if it was already
+    // showing the end; one scrolled back to read something is left where it is.
+    document.querySelectorAll('.console-log').forEach(el => {
+        el._pinned = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+    });
 });
 document.addEventListener('htmx:afterSwap', () => {
     for (const id of _openDetails) {
@@ -348,9 +361,17 @@ document.addEventListener('htmx:afterSwap', () => {
 });
 
 function scrollConsoleLogs() {
-    document.querySelectorAll('.console-log').forEach(el => { el.scrollTop = el.scrollHeight; });
+    document.querySelectorAll('.console-log').forEach(el => {
+        if (el._pinned !== false) el.scrollTop = el.scrollHeight;
+    });
 }
 scrollConsoleLogs();
+// A log inside a collapsed row has no height to scroll, so start it at the end when
+// the row is expanded. "toggle" does not bubble, hence the capture.
+document.addEventListener('toggle', evt => {
+    if (!evt.target.open) return;
+    evt.target.querySelectorAll('.console-log').forEach(el => { el.scrollTop = el.scrollHeight; });
+}, true);
 
 // Sortable.js for procedure step reordering
 function initSortable() {

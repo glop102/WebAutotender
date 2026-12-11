@@ -449,3 +449,30 @@ async def test_other_events_still_carry_the_bare_uuid():
     await queue.add_new_message(EventCallbacksManager.Events.RefreshWorkflows, "some-uuid")
 
     assert queue.message_queue.get_nowait() == {"event": "RefreshWorkflows", "data": "some-uuid"}
+
+
+def test_instance_redraws_patch_the_page_in_place(spawn_workflow):
+    """A replacing swap collapses an expanded row and resets its log's scroll, so every
+    swap that redraws a row or the list has to be a morph."""
+    instance = spawn_workflow.spawn_instance({})
+    row = _row_html(spawn_workflow, instance)
+    listing = templates.get_template("workflow_instances.html").render(
+        workflow=spawn_workflow, workflow_uuid=spawn_workflow.uuid, instances=[instance], var_types=[]
+    )
+    dialog = templates.get_template("partials/spawn_dialog.html").render(
+        workflow=spawn_workflow, var_types=[]
+    )
+
+    for fragment in (row, listing, dialog):
+        swaps = re.findall(r'hx-swap="([^"]*)"', fragment)
+        assert swaps
+        assert [s for s in swaps if "outerHTML" in s and not s.startswith("morph:")] == []
+
+
+def test_base_template_loads_the_morph_extension():
+    base = (Path(templates.env.loader.searchpath[0]) / "base.html").read_text()
+
+    assert "/ui/static/idiomorph-ext.min.js" in base
+    assert 'hx-ext="morph"' in base
+    # served from the same folder the script tag points at
+    assert (Path(templates.env.loader.searchpath[0]).parent / "static" / "idiomorph-ext.min.js").is_file()
