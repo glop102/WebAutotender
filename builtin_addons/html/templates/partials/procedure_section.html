@@ -23,7 +23,7 @@
       <button type="button" class="btn btn-sm btn-danger"
               hx-post="/ui/workflow/{{ workflow_uuid }}/procedure/delete"
               hx-target="#tab-content"
-              hx-swap="innerHTML"
+              hx-swap="morph:innerHTML"
               hx-vals='{{ {"proc_name": proc_name} | tojson }}'
               hx-confirm="Delete procedure '{{ proc_name }}'?"
               >Delete</button>
@@ -57,7 +57,7 @@
     <button type="button" class="btn btn-sm"
             hx-post="/ui/workflow/{{ workflow_uuid }}/procedure/step/add"
             hx-target="closest .procedure-section"
-            hx-swap="outerHTML"
+            hx-swap="morph:outerHTML"
             hx-vals='{{ {"proc_name": proc_name} | tojson }}'
             >+ Add Step</button>
   </div>

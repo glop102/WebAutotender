@@ -507,3 +507,21 @@ async def test_pausing_a_workflow_keeps_the_sidebar_highlight(spawn_workflow):
         pipelineManager.ctx.workflows.pop(other.uuid, None)
 
     assert _active_entries(response.body.decode()) == [other.uuid]
+
+
+def test_tab_buttons_name_the_morph_extension_themselves(spawn_workflow):
+    """A tab's response replaces the tab bar before its content is swapped, so the
+    clicked button is out of the page by the time htmx looks up the extension from it
+    and cannot inherit hx-ext from <body>."""
+    bar = templates.get_template("partials/tab_bar.html").render(
+        workflow_uuid=spawn_workflow.uuid, active_tab="instances", dirty=False
+    )
+    pane = templates.get_template("workflow_pane.html").render(
+        workflow=spawn_workflow, workflow_uuid=spawn_workflow.uuid, instances=[],
+        var_types=[], active_tab="instances", dirty=False,
+    )
+
+    for fragment in (bar, pane):
+        buttons = re.findall(r'<button class="tab-btn[^>]*>', fragment)
+        assert len(buttons) == 2
+        assert all('hx-ext="morph"' in b and 'hx-swap="morph:innerHTML"' in b for b in buttons)

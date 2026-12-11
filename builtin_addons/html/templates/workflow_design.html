@@ -37,14 +37,14 @@
     <div class="section-title">Constants</div>
     {% for var_name, var in workflow.constants.items() %}
       {{ var_row(var_name, var, [], false, _ctx_constants, var_types,
-                 "#tab-content", "innerHTML",
+                 "#tab-content", "morph:innerHTML",
                  allow_rename=true, allow_delete=true, reorderable=true) }}
     {% else %}
       <p class="empty-state">No constants.</p>
     {% endfor %}
     <button type="button" class="btn btn-sm"
             hx-post="/ui/workflow/{{ workflow_uuid }}/design/variable/add"
-            hx-target="#tab-content" hx-swap="innerHTML"
+            hx-target="#tab-content" hx-swap="morph:innerHTML"
             hx-vals='{"section": "constants"}'>+ Add Constant</button>
   </div>
 
@@ -53,14 +53,14 @@
     <div class="section-title">Setup Variables</div>
     {% for var_name, var in workflow.setup_variables.items() %}
       {{ var_row(var_name, var, [], false, _ctx_setup, var_types,
-                 "#tab-content", "innerHTML",
+                 "#tab-content", "morph:innerHTML",
                  allow_rename=true, allow_delete=true, reorderable=true) }}
     {% else %}
       <p class="empty-state">No setup variables.</p>
     {% endfor %}
     <button type="button" class="btn btn-sm"
             hx-post="/ui/workflow/{{ workflow_uuid }}/design/variable/add"
-            hx-target="#tab-content" hx-swap="innerHTML"
+            hx-target="#tab-content" hx-swap="morph:innerHTML"
             hx-vals='{"section": "setup_variables"}'>+ Add Setup Variable</button>
   </div>
 
@@ -73,18 +73,18 @@
     {% endfor %}
     <button type="button" class="btn btn-sm"
             hx-post="/ui/workflow/{{ workflow_uuid }}/procedure/add"
-            hx-target="#tab-content" hx-swap="innerHTML">+ Add Procedure</button>
+            hx-target="#tab-content" hx-swap="morph:innerHTML">+ Add Procedure</button>
   </div>
 
   <div class="action-bar">
     <button type="button" class="btn btn-primary"
             hx-post="/ui/workflow/{{ workflow_uuid }}/save"
             hx-target="#tab-content"
-            hx-swap="innerHTML"
+            hx-swap="morph:innerHTML"
             hx-include="#design-form">Save{% if dirty %} *{% endif %}</button>
     <button type="button" class="btn"
             hx-post="/ui/workflow/{{ workflow_uuid }}/design/discard"
-            hx-target="#tab-content" hx-swap="innerHTML">Revert Changes</button>
+            hx-target="#tab-content" hx-swap="morph:innerHTML">Revert Changes</button>
     <button type="button" class="btn btn-danger"
             hx-post="/ui/workflow/{{ workflow_uuid }}/delete"
             hx-confirm="Delete workflow '{{ workflow.name }}'? This cannot be undone."

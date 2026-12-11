@@ -264,7 +264,7 @@ function commitProcRename(btn) {
     if (newName === btn.dataset.procName) { cancelProcRename(btn); return; }
     htmx.ajax('POST', btn.dataset.renameEp, {
         target: '#tab-content',
-        swap: 'innerHTML',
+        swap: 'morph:innerHTML',
         values: { proc_name: btn.dataset.procName, new_name: newName }
     });
 }
@@ -331,13 +331,11 @@ _sse.onerror = () => {
 Idiomorph.defaults.callbacks.beforeAttributeUpdated =
     (name, node) => !(name === 'open' && node.tagName === 'DETAILS');
 
-// The swaps that replace elements outright (everything outside the instances list)
-// lose that state with the element, so for those it is put back by id afterwards.
-let _openDetails = new Set();
+// Likewise a field being typed in: its value has not been sent yet, so the server's
+// copy of it is the stale one.
+Idiomorph.defaults.ignoreActiveValue = true;
+
 document.addEventListener('htmx:beforeSwap', () => {
-    _openDetails = new Set(
-        [...document.querySelectorAll('details[open]')].map(d => d.id).filter(Boolean)
-    );
     // A log that survives the swap should only follow new output if it was already
     // showing the end; one scrolled back to read something is left where it is.
     document.querySelectorAll('.console-log').forEach(el => {
@@ -345,10 +343,6 @@ document.addEventListener('htmx:beforeSwap', () => {
     });
 });
 document.addEventListener('htmx:afterSwap', () => {
-    for (const id of _openDetails) {
-        const el = document.getElementById(id);
-        if (el) el.open = true;
-    }
     initSortable();
     scrollConsoleLogs();
 });
@@ -380,7 +374,7 @@ function initSortable() {
                 const url = evt.from.dataset.reorderUrl;
                 htmx.ajax('POST', url, {
                     target: evt.from.closest('.procedure-section'),
-                    swap: 'outerHTML',
+                    swap: 'morph:outerHTML',
                     values: { proc_name: evt.from.dataset.procName, order: JSON.stringify(order) }
                 });
             }

@@ -1,11 +1,19 @@
-{# OOB tab bar update included in instances/design fragment responses #}
+{# OOB tab bar update included in instances/design fragment responses.
+
+   The buttons name the morph extension themselves, where everything else inherits it
+   from <body>: a tab's own response replaces this bar before its content is swapped, and
+   htmx looks the extension up from the button that was clicked - which by then is no
+   longer in the page to inherit anything. Without it the swap quietly falls back to
+   replacing, and re-clicking Instances collapses every expanded row. #}
 <div id="tab-bar" hx-swap-oob="outerHTML:#tab-bar">
   <button class="tab-btn {% if active_tab == 'instances' %}active{% endif %}"
           hx-get="/ui/workflow/{{ workflow_uuid }}/instances"
           hx-target="#tab-content"
-          hx-swap="innerHTML">Instances</button>
+          hx-ext="morph"
+          hx-swap="morph:innerHTML">Instances</button>
   <button class="tab-btn {% if active_tab == 'design' %}active{% endif %}"
           hx-get="/ui/workflow/{{ workflow_uuid }}/design"
           hx-target="#tab-content"
-          hx-swap="innerHTML">Design{% if dirty %} *{% endif %}</button>
+          hx-ext="morph"
+          hx-swap="morph:innerHTML">Design{% if dirty %} *{% endif %}</button>
 </div>

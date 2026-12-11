@@ -35,7 +35,7 @@
     <select class="var-type-select btn btn-sm" name="new_type"
             hx-post="/ui/variable/type"
             hx-target="{{ _target }}"
-            hx-swap="outerHTML"
+            hx-swap="morph:outerHTML"
             hx-vals='{{ _bv | tojson }}'
             hx-trigger="change">
       {% for t in _types %}
@@ -55,7 +55,7 @@
       {% if arg_var %}
         {% for key, item in arg_var.value.items() %}
           {{ var_row(arg_name, item, [key], false, _ctx, var_types,
-                     _target, "outerHTML", reorderable=true) }}
+                     _target, "morph:outerHTML", reorderable=true) }}
         {% endfor %}
       {% endif %}
       <div class="var-row">
@@ -64,7 +64,7 @@
                 data-add-key-ep="/ui/variable/entry/add"
                 data-vals='{{ _bv | tojson }}'
                 data-target="{{ _target }}"
-                data-swap="outerHTML"
+                data-swap="morph:outerHTML"
                 onclick="addDictKey(this)">+ Add Key</button>
       </div>
 
@@ -72,12 +72,12 @@
       {% if arg_var %}
         {% for idx, item in arg_var.value | enumerate %}
           {{ var_row(arg_name, item, [idx], false, _ctx, var_types,
-                     _target, "outerHTML", reorderable=true) }}
+                     _target, "morph:outerHTML", reorderable=true) }}
         {% endfor %}
       {% endif %}
       <button type="button" class="btn btn-sm"
               hx-post="/ui/variable/entry/add"
-              hx-target="{{ _target }}" hx-swap="outerHTML"
+              hx-target="{{ _target }}" hx-swap="morph:outerHTML"
               hx-vals='{{ _bv | tojson }}'>+ Add Entry</button>
 
     {% elif _cur_type in ('StringList', 'VariableNameList') %}
@@ -89,14 +89,14 @@
                  hx-vals='{{ dict(_ctx, var_name=arg_name, path=([idx] | tojson)) | tojson }}'>
           <button type="button" class="btn btn-sm btn-danger"
                   hx-post="/ui/variable/entry/delete"
-                  hx-target="{{ _target }}" hx-swap="outerHTML"
+                  hx-target="{{ _target }}" hx-swap="morph:outerHTML"
                   hx-vals='{{ dict(_bv, idx=idx) | tojson }}'>×</button>
         </div>
         {% endfor %}
       {% endif %}
       <button type="button" class="btn btn-sm"
               hx-post="/ui/variable/entry/add"
-              hx-target="{{ _target }}" hx-swap="outerHTML"
+              hx-target="{{ _target }}" hx-swap="morph:outerHTML"
               hx-vals='{{ _bv | tojson }}'>+ Add</button>
     {% endif %}
   </div>

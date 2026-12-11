@@ -16,7 +16,7 @@
     <select name="command_name"
             hx-post="/ui/workflow/{{ workflow_uuid }}/procedure/step/command"
             hx-target="closest .step-row"
-            hx-swap="outerHTML"
+            hx-swap="morph:outerHTML"
             hx-include="closest .step-row">
       {% for category, cmds in command_groups.items() %}
       <optgroup label="{{ category }}">
@@ -33,7 +33,7 @@
     <button type="button" class="btn btn-sm btn-danger"
             hx-post="/ui/workflow/{{ workflow_uuid }}/procedure/step/delete"
             hx-target="closest .procedure-section"
-            hx-swap="outerHTML"
+            hx-swap="morph:outerHTML"
             hx-vals='{{ {"proc_name": proc_name, "idx": step_idx} | tojson }}'>Delete</button>
 
     {% set _doc = command_docs.get(step.command_name) %}
