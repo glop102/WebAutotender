@@ -1,4 +1,5 @@
 import re
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -6,6 +7,7 @@ import pytest
 from builtin_addons.html import (
     _command_args_for_template,
     _get_or_create_workflow_draft,
+    _instance_rev,
     _command_docstrings_for_template,
     _node_key,
     _proc_id_filter,
@@ -16,6 +18,7 @@ from builtin_addons.html import (
     _vars_value,
     delete_workflow,
     discard_design,
+    get_instance_row,
     save_workflow,
     spawn_instance,
     workflow_drafts,
@@ -358,3 +361,63 @@ async def test_no_instance_outlives_its_workflow_in_the_saved_state(spawn_workfl
         if inst.workflow_uuid not in workflow_uuids
     ]
     assert orphans == []
+
+
+# ---------------------------------------------------------------------------
+# Instance row refreshing. A page left open is refreshed for as long as it stays
+# open, so anything wasteful here is paid continuously - see the comment on
+# instance_row.html.
+# ---------------------------------------------------------------------------
+
+def _row_html(workflow, instance) -> str:
+    return get_instance_row(None, workflow.uuid, instance.uuid).body.decode()
+
+
+def test_instance_row_only_polls_while_expanded(spawn_workflow):
+    instance = spawn_workflow.spawn_instance({})
+
+    trigger = re.search(r'hx-trigger="([^"]*)"', _row_html(spawn_workflow, instance)).group(1)
+
+    # A bare "open" is looked up on window by htmx, where it is a function and so
+    # always true - which had every running row polling, expanded or not.
+    assert "this.open" in trigger
+    assert not re.search(r"(?<![.\w])open\b", trigger)
+    assert "!document.hidden" in trigger
+
+
+def test_instance_row_is_not_resent_when_nothing_changed(spawn_workflow):
+    instance = spawn_workflow.spawn_instance({})
+    rev = _instance_rev(instance)
+    assert f'"rev": "{rev}"' in unescape(_row_html(spawn_workflow, instance))
+
+    response = get_instance_row(None, spawn_workflow.uuid, instance.uuid, rev=rev)
+
+    assert response.status_code == 204
+    assert response.body == b""
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda inst: inst.log_line("something happened"),
+        lambda inst: inst.variables.__setitem__("v", String("x")),
+        lambda inst: setattr(inst, "processing_step", ("start", 3)),
+    ],
+)
+def test_instance_row_is_resent_once_it_changes(spawn_workflow, change):
+    instance = spawn_workflow.spawn_instance({})
+    stale_rev = _instance_rev(instance)
+
+    change(instance)
+    response = get_instance_row(None, spawn_workflow.uuid, instance.uuid, rev=stale_rev)
+
+    assert response.status_code == 200
+    assert f'id="instance-detail-{instance.uuid}"' in response.body.decode()
+
+
+def test_row_of_a_deleted_instance_is_swapped_out(spawn_workflow):
+    response = get_instance_row(None, spawn_workflow.uuid, "no-such-instance", rev="abc")
+
+    assert response.status_code == 200
+    assert response.body == b""
+

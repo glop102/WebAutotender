@@ -4,11 +4,17 @@
     inst         : Instance
     workflow_uuid: str
     var_types    : list[str]
+
+  An expanded, running row polls so log lines written in the middle of a long step show
+  up. In the poll filter "this.open" must keep its "this." - htmx resolves a
+  bare identifier against the event and then window, and window.open is a function, so a
+  bare "open" is always true and every running row polls whether expanded or not.
 #}
 <details class="instance-details" id="instance-detail-{{ inst.uuid }}"
          data-state="{{ inst.state.name }}"
          hx-get="/ui/workflow/{{ workflow_uuid }}/instances/{{ inst.uuid }}"
-         hx-trigger="every 2s [open && this.dataset.state==='Running']"
+         hx-vals='{{ {"rev": inst | instance_rev} | tojson }}'
+         hx-trigger="every 2s [this.open && this.dataset.state==='Running' && !document.hidden]"
          hx-swap="outerHTML">
   <summary>
     <span class="state-{{ inst.state.name | lower }}">{{ inst.state.name }}</span>

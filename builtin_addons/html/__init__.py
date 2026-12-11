@@ -51,7 +51,19 @@ def _proc_id_filter(proc_name: str) -> str:
 
 templates.env.filters["enumerate"] = _enumerate_filter
 templates.env.filters["tojson"] = json.dumps
+
+
+def _instance_rev(inst: Instance) -> str:
+    """A short fingerprint of everything an instance row displays.
+
+    The row sends this back when it asks to be refreshed, and an unchanged instance is
+    answered with a 204 so the browser leaves the DOM alone. Without it every poll of an
+    idle instance tears the row down and rebuilds it for nothing."""
+    payload = json.dumps(inst.json_savable(), sort_keys=True, default=str)
+    return hashlib.sha1(payload.encode("utf-8")).hexdigest()[:12]
+
 templates.env.filters["proc_id"] = _proc_id_filter
+templates.env.filters["instance_rev"] = _instance_rev
 
 # ---------------------------------------------------------------------------
 # Draft state — workflow
@@ -885,10 +897,14 @@ def spawn_dialog(request: Request, uuid: str):
 # ---------------------------------------------------------------------------
 
 @router.get("/workflow/{uuid}/instances/{iuuid}", response_class=HTMLResponse)
-def get_instance_row(request: Request, uuid: str, iuuid: str):
+def get_instance_row(request: Request, uuid: str, iuuid: str, rev: str = ""):
     inst = pipelineManager.ctx.instances.get(iuuid)
     if not inst:
+        # An empty 200 swaps the row out of the page
         return HTMLResponse("", status_code=200)
+    if rev and rev == _instance_rev(inst):
+        # Nothing the row shows has changed - htmx does not swap on a 204
+        return Response(status_code=204)
     return HTMLResponse(templates.get_template("partials/instance_row.html").render(
         inst=inst,
         workflow_uuid=uuid,
